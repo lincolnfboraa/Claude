@@ -1,0 +1,182 @@
+{
+ "marco": "pre_gemini",
+ "data": "2026-11-26",
+ "projeto": "9ba46fc6-d747-4a19-8dad-3d3deda1be09",
+ "cliente": "Agropec",
+ "titulo": "IMG_1715",
+ "motor": {
+  "ia_storytelling": "claude-opus-5-5",
+  "analise_visual": "folhas de quadros lidas pelo Claude",
+  "gemini": false,
+  "commit": "6ed945d (+ correções do 4K 1c5bab4, 62aea02)"
+ },
+ "nota_editor": {
+  "nota": 9,
+  "quando": "2026-11-26T16:27:39.958Z"
+ },
+ "nota_ia": null,
+ "resultado": {
+  "duracao_previa_s": 87,
+  "material_s": 83.5,
+  "partes_roteiro": 12,
+  "trechos_fora": 2,
+  "aprovacao_roteiro": "aprovado"
+ },
+ "verificacao": [
+  {
+   "ok": true,
+   "item": "Resolução",
+   "detalhe": "854p (esperado 854p)"
+  },
+  {
+   "ok": true,
+   "item": "Cor do original preservada",
+   "detalhe": "HDR mantido"
+  },
+  {
+   "ok": true,
+   "item": "Duração",
+   "detalhe": "87.0 s"
+  },
+  {
+   "ok": true,
+   "item": "Áudio contínuo",
+   "detalhe": "sem silêncios longos"
+  },
+  {
+   "ok": true,
+   "item": "Gancho no início",
+   "detalhe": "\"que você não sabia que essas coisas…\""
+  },
+  {
+   "ok": false,
+   "item": "Palavras inteiras",
+   "detalhe": "15 palavra(s) não reconhecidas: oleo, motosserra, simparic, simparic, revolution"
+  },
+  {
+   "ok": true,
+   "item": "Destaques",
+   "detalhe": "5 no vídeo"
+  },
+  {
+   "ok": true,
+   "item": "Legenda legível sobre a imagem",
+   "detalhe": "fundo com contraste nos 20 momentos medidos"
+  },
+  {
+   "ok": null,
+   "item": "Rosto livre e textos legíveis",
+   "detalhe": "precisa olhar na prévia"
+  },
+  {
+   "ok": true,
+   "item": "Imagem sem filtros",
+   "detalhe": "o motor não aplica filtros nem suavização"
+  }
+ ],
+ "custo": {
+  "base": null,
+  "etapas": [
+   {
+    "etapa": "plano de edição",
+    "saida": 6682,
+    "modelo": "claude-opus-5-5",
+    "entrada": 20153,
+    "segundos": null
+   }
+  ],
+  "segundos": 67.7,
+  "tipo_ajuste": "novo"
+ },
+ "tempo_total_s": 1966,
+ "roteiro": {
+  "ideia_central": "Tour rápido pela variedade da Agropec: a equipe aposta que você não sabia que tem tudo isso na loja e mostra item a item (cerca elétrica e roçadeira, vestuário pra combinar com a botina da Black Friday, Simparic, pintainhos). No fim, os dois respondem a aposta: a Agropec é a loja com maior variedade de Campo Largo.",
+  "partes": [
+   {
+    "papel": "gancho",
+    "arquivo": "IMG_1715.MOV",
+    "inicio_s": 2.3,
+    "fim_s": 7.3,
+    "texto": "Aposto que você não sabia que essas coisas tem aqui na Agropec"
+   },
+   {
+    "papel": "contexto",
+    "arquivo": "IMG_1716.MOV",
+    "inicio_s": 1.7,
+    "fim_s": 23.6,
+    "texto": "Temos tudo para a sua cerca elétrica, eletrificadores, fios para a sua cerca, isoladores de prego, isoladores de vergalhão, temos porteiras automáticas para colocar na sua cerca elétrica, também contamos com fio para roçadeira por metro ou rolo fechado, óleo, dois tempos para a sua roçadeira, motoserra, então temos tudo para seu campo."
+   },
+   {
+    "papel": "ponte",
+    "arquivo": "IMG_1717.MOV",
+    "inicio_s": 1.7,
+    "fim_s": 9,
+    "texto": "Para completar o seu look com a sua botina da Black Friday da Agropec, nós também contamos com vestuário."
+   },
+   {
+    "papel": "desenvolvimento",
+    "arquivo": "IMG_1717.MOV",
+    "inicio_s": 9.3,
+    "fim_s": 20.4,
+    "texto": "Nós temos camisetas masculinas, camisetas femininas, calças jeans femininas e calças jeans masculinas, nos seus mais diversos tamanhos e modelos."
+   },
+   {
+    "papel": "ponte",
+    "arquivo": "IMG_1718.MOV",
+    "inicio_s": 1.1,
+    "fim_s": 3.2,
+    "texto": "Você já conhece o Simparic?"
+   },
+   {
+    "papel": "contexto",
+    "arquivo": "IMG_1718.MOV",
+    "inicio_s": 3.5,
+    "fim_s": 10.5,
+    "texto": "Simparic é um antiparasitário para cães e existe no seu formato de Revolution para gatos."
+   },
+   {
+    "papel": "desenvolvimento",
+    "arquivo": "IMG_1718.MOV",
+    "inicio_s": 10.7,
+    "fim_s": 19.1,
+    "texto": "O Simparic pode ser o comum ou o trio. O comum é para Pugas, Bernes, Carrapatos e Sarna."
+   },
+   {
+    "papel": "prova",
+    "arquivo": "IMG_1718.MOV",
+    "inicio_s": 19.5,
+    "fim_s": 27.6,
+    "texto": "O trio também é para Pugas, Carrapatos, Sarna e Bernes, mas já vem com um amplo vermífego junto na sua composição."
+   },
+   {
+    "papel": "desenvolvimento",
+    "arquivo": "IMG_1718.MOV",
+    "inicio_s": 27.6,
+    "fim_s": 31.4,
+    "texto": "Então você compra um produto e garante duas utilizações."
+   },
+   {
+    "papel": "desenvolvimento",
+    "arquivo": "IMG_1721.MOV",
+    "inicio_s": 1.6,
+    "fim_s": 9.2,
+    "texto": "temos variedade de pintainhos, pintainhos de postura e pintainhos de corte você sabia que a gente tem na agropec?"
+   },
+   {
+    "papel": "fechamento",
+    "arquivo": "IMG_1722.MOV",
+    "inicio_s": 1.3,
+    "fim_s": 4.8,
+    "texto": "Ah, Agropec, é a loja com maior variedade de campo largo."
+   },
+   {
+    "papel": "chamada",
+    "arquivo": "IMG_1722.MOV",
+    "inicio_s": 5.4,
+    "fim_s": 6.3,
+    "texto": "Venha conferir!"
+   }
+  ]
+ },
+ "observacao_editor": "Nota 9/10, superou as expectativas. Storytelling e B-roll top. Ajustes finos em algumas palavras (oleo, motosserra, Simparic, Revolution)."
+}

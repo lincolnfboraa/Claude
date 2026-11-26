@@ -245,7 +245,7 @@ def previa_externa(p, et):
             r = motor.renderizar(pc, et); quem[0] = 'VPS'
         return r
     motor.revisar_e_concluir(p, pac, render(pac), et, sb, render); quem_p = quem[0]
-    registrar_motor(p['projeto_id'], f"motor_v{pac['n']}", {'transcricao': quem_t, 'previa': quem_p, 'ia': 'VPS', 'segundos': round(time.time() - t0)})
+    registrar_motor(p['projeto_id'], f"motor_v{pac['n']}", {'transcricao': quem_t, 'previa': quem_p, 'ia': 'VPS', 'segundos': round(time.time() - t0), 'marco': 'pos_gemini' if os.environ.get('BORA_GEMINI', '0') == '1' and os.environ.get('GEMINI_API_KEY') else 'pre_gemini'})
     return True
 
 def fila_enfileirar(pac):
