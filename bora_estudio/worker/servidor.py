@@ -564,6 +564,10 @@ SISTEMAS = [('editor', 'Editor (VPS)', _ck_editor), ('supabase', 'Banco de dados
             ('ia', 'IA (Anthropic)', _ck_ia), ('ia_saldo', 'Saldo da IA', _ck_ia_saldo), ('acer', 'Computador de render (Acer)', _ck_acer), ('fila', 'Fila do 4K', _ck_fila),
             ('push', 'Notificações', _ck_push)]
 
+_PEND = {}                                              # chave -> (estado candidato, quantas checagens seguidas)
+LENTO_MS = int(os.environ.get('BORA_LENTO_MS', '10000'))     # só é "lento" acima disso (a VPS costuma levar 4 a 6 s pro Supabase sem problema)
+CONFIRMAR = int(os.environ.get('BORA_AVISO_CONFIRMAR', '3'))   # checagens seguidas (de 2 min) com o mesmo estado antes de avisar no celular
+
 def checar_sistemas(avisar_mudanca=True):
     itens = []
     for chave, nome, fn in SISTEMAS:
@@ -571,18 +575,27 @@ def checar_sistemas(avisar_mudanca=True):
         try: st, det = fn()
         except Exception as e: st, det = 'erro', str(e)[:140]
         ms = round((time.time() - t) * 1000)
-        if st == 'ok' and ms > 4000: st, det = 'atencao', det + f' · lento ({ms / 1000:.1f} s)'
+        lento = st == 'ok' and ms > LENTO_MS
+        if lento: st, det = 'atencao', det + f' · lento ({ms / 1000:.1f} s)'
         itens.append({'chave': chave, 'nome': nome, 'status': st, 'detalhe': det, 'ms': ms})
         antes = _ESTADO.get(chave)
-        if avisar_mudanca and antes and antes != st and st != 'info':
-            try:
-                import avisos
-                if st == 'ok': avisos.enviar(f'{nome}: voltou ao normal', det, '/#sistemas')
-                else: avisos.enviar(f"{nome}: {'fora do ar' if st == 'erro' else 'atenção'}", det, '/#sistemas')
-            except Exception as e: print('aviso de sistema:', e, flush=True)
-        _ESTADO[chave] = st
+        if antes is None or not avisar_mudanca:          # primeira leitura ou consulta do app: só registra, não avisa
+            _ESTADO[chave] = st; _PEND.pop(chave, None); continue
+        if st == antes: _PEND.pop(chave, None); continue
+        cand, n = _PEND.get(chave, (None, 0)); n = n + 1 if cand == st else 1; _PEND[chave] = (st, n)
+        if n < CONFIRMAR: continue                       # oscilação curta: espera confirmar antes de incomodar
+        _PEND.pop(chave, None); _ESTADO[chave] = st
+        if st == 'info' or lento or (antes == 'atencao' and st == 'ok' and 'lento' in str(_ULTIMO_DET.get(chave, ''))): _ULTIMO_DET[chave] = det; continue   # lentidão sozinha não vira aviso
+        try:
+            import avisos
+            if st == 'ok': avisos.enviar(f'{nome}: voltou ao normal', det, '/#sistemas')
+            else: avisos.enviar(f"{nome}: {'fora do ar' if st == 'erro' else 'atenção'}", det, '/#sistemas')
+        except Exception as e: print('aviso de sistema:', e, flush=True)
+        _ULTIMO_DET[chave] = det
     SAUDE.update(quando=time.time(), itens=itens)
     return SAUDE
+
+_ULTIMO_DET = {}
 
 def vigia_saude():
     time.sleep(60)                                     # dá tempo do computador de render dar sinal depois de ligar
