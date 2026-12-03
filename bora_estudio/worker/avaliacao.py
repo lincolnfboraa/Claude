@@ -1,6 +1,6 @@
 """Nota da IA (0 a 10) pra cada prévia: um editor sênior assiste (quadros a cada 2 s + o que foi falado + o pedido) e dá nota com critérios e problemas.
 Roda no VPS depois que a prévia sobe, em segundo plano (não atrasa a entrega). Fica em original_meta.nota_ia_vN; a nota do editor fica em nota_editor_vN (app)."""
-import base64, json, os, subprocess
+import os, base64, json, os, subprocess
 import plano
 
 CRITERIOS = ['gancho', 'storytelling', 'cortes', 'enquadramento', 'complemento']
@@ -75,7 +75,7 @@ def avaliar(previa, pl, pal, pedido, verif, pasta, contexto='', esperado=(), liv
         out, modelo = json.loads(r.output_text), r.model
     else:
         import anthropic
-        msg = anthropic.Anthropic().messages.create(model=plano.MODELO, max_tokens=4000, system=(livro + '\n\n' if livro else '') + RUBRICA,
+        msg = anthropic.Anthropic(timeout=float(os.environ.get('BORA_NOTA_TIMEOUT', '120')), max_retries=1).messages.create(model=plano.MODELO, max_tokens=4000, system=(livro + '\n\n' if livro else '') + RUBRICA,
             output_config={'format': {'type': 'json_schema', 'schema': ESQ}},
             messages=[{'role': 'user', 'content': [{'type': 'text', 'text': texto}, {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': img}}]}])
         out, modelo = json.loads(next(b.text for b in msg.content if b.type == 'text')), msg.model

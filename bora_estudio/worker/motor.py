@@ -437,6 +437,17 @@ NOTA_MIN = float(os.environ.get('BORA_NOTA_MIN', '7.5'))     # abaixo disso (ou 
 REVISOES = int(os.environ.get('BORA_REVISOES', '0'))           # rodadas de correção automática por versão
 
 def avaliar_previa(pac, res, sb, pasta=None, esperado=()):
+    """A nota é só apoio: nunca segura a entrega. Passou de BORA_NOTA_MAX_S (padrão 240 s) sem resposta, a prévia segue sem nota."""
+    import threading
+    box = {}
+    def _roda():
+        try: box['r'] = _avaliar_previa(pac, res, sb, pasta, esperado)
+        except Exception as e: print('nota da IA falhou:', str(e)[:200], flush=True)
+    t = threading.Thread(target=_roda, daemon=True); t.start(); t.join(float(os.environ.get('BORA_NOTA_MAX_S', '240')))
+    if t.is_alive(): print('nota da IA demorou demais: entregando a prévia sem nota', flush=True); return None
+    return box.get('r')
+
+def _avaliar_previa(pac, res, sb, pasta=None, esperado=()):
     """Nota de 0 a 10 da IA pra prévia (critérios com motivo e problemas com o segundo), ou None se não der pra avaliar."""
     if os.environ.get('BORA_NOTA_IA', '1') == '0': return None
     try:
