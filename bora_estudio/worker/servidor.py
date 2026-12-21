@@ -672,8 +672,8 @@ class H(BaseHTTPRequestHandler):
                 os.makedirs(os.path.join(d, 'trechos'), exist_ok=True)
                 out = os.path.join(d, 'trechos', f'{os.path.basename(orig)}_{int(t0*10)}_{int(t1*10)}.mp4')
                 if not os.path.exists(out):
-                    r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t0:.2f}', '-t', f'{t1-t0:.2f}', '-i', orig, '-vf', 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,scale=-2:480,format=yuv420p',
-                                        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', out], capture_output=True, timeout=120)
+                    r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t0:.2f}', '-t', f'{t1-t0:.2f}', '-i', orig, '-vf', 'scale=-2:480:flags=fast_bilinear,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,format=yuv420p',
+                                        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', out], capture_output=True, timeout=120)
                     if r.returncode or not os.path.exists(out):    # sem zscale: cai no recorte simples
                         r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t0:.2f}', '-t', f'{t1-t0:.2f}', '-i', orig, '-vf', 'scale=-2:480,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-c:a', 'aac', '-movflags', '+faststart', out], capture_output=True, timeout=120)
                         if r.returncode: return self._r(502, {'erro': 'ffmpeg: ' + r.stderr.decode()[-150:]})

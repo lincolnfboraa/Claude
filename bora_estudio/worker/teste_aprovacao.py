@@ -18,3 +18,15 @@ try: motor.aplicar_aprovado(dict(rot),[],mapa,pal,nomes); assert 0
 except RuntimeError: pass
 assert not motor.aprovacao_necessaria({}, {'x':1}, None) and not motor.aprovacao_necessaria({'edicao_direta':1}, None, None) and not motor.aprovacao_necessaria({}, None, 'corrija') and motor.aprovacao_necessaria({}, None, None)
 print('ok aprovacao')
+# corte de início/fim feito pelo editor: a fala fica só até a palavra escolhida e o texto/tempo seguem o novo intervalo
+cort=[{'palavra_inicio':0,'palavra_fim':3,'de_inicio':0,'de_fim':5,'papel':'gancho'},{'palavra_inicio':9,'palavra_fim':11,'papel':'fechamento'}]
+c=motor.aplicar_aprovado(dict(rot),cort,mapa,pal,nomes)
+assert c['partes'][0]['texto']=='oi gente hoje falo' and c['partes'][0]['editada_pelo_editor'] and 'corte ajustado' in c['partes'][0]['motivo'], c['partes'][0]
+assert c['partes'][0]['fim_s']==pal[0][3]['e'] and not c['partes'][1].get('editada_pelo_editor')
+try: motor.aplicar_aprovado(dict(rot),[{'palavra_inicio':5,'palavra_fim':2}],mapa,pal,nomes); assert 0
+except RuntimeError: pass
+print('ok corte pelo editor')
+# a pausa grava as palavras exatas de cada fala (o app corta por palavra com isso)
+assert motor._palavras_do(pal,0,5)==['oi','gente','hoje','falo','de','rim.'], motor._palavras_do(pal,0,5)
+assert motor._palavras_do(pal,9,11)==['o','coracao','tambem.'] or len(motor._palavras_do(pal,9,11))==3
+print('ok palavras da fala')

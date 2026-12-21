@@ -562,13 +562,22 @@ def fora_do_roteiro(mapa, rot):
     return out
 
 def aplicar_aprovado(rot, aprovado, mapa, palavras, nomes):
-    """O roteiro que o editor aprovou (partes na ordem final, com remoções e restaurações) vira o roteiro oficial. Nada é refeito pela IA."""
+    """O roteiro que o editor aprovou (partes na ordem final, com remoções, restaurações e cortes de início/fim) vira o roteiro oficial. Nada é refeito pela IA.
+    Cada item traz palavra_inicio/palavra_fim finais; 'de_inicio'/'de_fim' dizem de qual parte original ela veio (pra manter papel e motivo)."""
     atuais = {(int(p['palavra_inicio']), int(p['palavra_fim'])): p for p in rot.get('partes') or []}
     novas = []
     for a in aprovado or []:
-        k = (int(a['palavra_inicio']), int(a['palavra_fim']))
-        p = dict(atuais.get(k) or {'papel': a.get('papel') or 'desenvolvimento', 'palavra_inicio': k[0], 'palavra_fim': k[1], 'motivo': 'restaurada pelo editor'})
+        ini, fim = int(a['palavra_inicio']), int(a['palavra_fim'])
+        if fim < ini: raise RuntimeError('uma fala aprovada ficou com o fim antes do começo')
+        orig = (int(a.get('de_inicio', ini)), int(a.get('de_fim', fim)))
+        base = atuais.get(orig) or atuais.get((ini, fim))
+        p = dict(base) if base else {'papel': a.get('papel') or 'desenvolvimento', 'motivo': 'restaurada pelo editor'}
+        editada = (ini, fim) != orig and base is not None
+        p['palavra_inicio'], p['palavra_fim'] = ini, fim
         if a.get('papel'): p['papel'] = a['papel']
+        if editada:
+            p['editada_pelo_editor'] = True; p['motivo'] = ((p.get('motivo') or '') + ' (corte ajustado pelo editor)').strip()
+            p.pop('obs_imagem', None)                                     # as observações de imagem eram do intervalo antigo; completar() recalcula
         novas.append(p)
     if not novas: raise RuntimeError('o roteiro aprovado ficou sem nenhuma fala')
     rot = {**rot, 'partes': novas, 'aprovado_pelo_editor': True}
@@ -576,6 +585,13 @@ def aplicar_aprovado(rot, aprovado, mapa, palavras, nomes):
 
 def etapas_completar(rot, palavras, nomes, mapa):
     import etapas; return etapas.completar(rot, palavras, nomes, mapa)
+
+def _palavras_do(pal, a, b):
+    """As palavras exatas (índices globais a..b) de uma fala: o app corta por palavra com isso, sem adivinhar pela contagem do texto."""
+    try:
+        G = montagem.indice_global(pal); a, b = max(0, int(a)), min(len(G) - 1, int(b))
+        return [pal[G[i][0]][G[i][1]]['w'] for i in range(a, b + 1)]
+    except Exception: return None
 
 def salvar_pausa(pid, n, pasta, meta, nomes, papeis, pal, arqs, mapa, rot, limiar, sb):
     """Guarda diagnóstico, roteiro e trechos de fora no projeto e marca 'aguardando aprovação' (o app mostra a tela de aprovação)."""
@@ -585,10 +601,10 @@ def salvar_pausa(pid, n, pasta, meta, nomes, papeis, pal, arqs, mapa, rot, limia
                   'trechos': [{k: t.get(k) for k in ('papel', 'quem', 'emocao', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'qualidade', 'obs_imagem', 'resumo')} for t in mapa.get('trechos') or []]}
     m2[f'roteiro_v{n}'] = {'ideia_central': rot.get('ideia_central'), 'promessa': rot.get('promessa_da_abertura'), 'par': rot.get('par'), 'validacao': rot.get('validacao'),
                            'problemas': rot.get('problemas') or [], 'bastidores': rot.get('bastidores_considerados') or [], 'melhores': rot.get('melhores_falas') or [],
-                           'partes': [{k: p.get(k) for k in ('papel', 'palavra_inicio', 'palavra_fim', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'motivo', 'obs_imagem')} for p in rot['partes']],
+                           'partes': [{**{k: p.get(k) for k in ('papel', 'palavra_inicio', 'palavra_fim', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'motivo', 'obs_imagem')}, 'palavras': _palavras_do(pal, p['palavra_inicio'], p['palavra_fim'])} for p in rot['partes']],
                            'segundos_estimados': rot.get('segundos')}
     m2[f'diagnostico_v{n}'] = diagnostico(nomes, papeis, pal, arqs, mapa, rot, limiar, meta)
-    m2[f'fora_v{n}'] = fora_do_roteiro(mapa, rot)
+    m2[f'fora_v{n}'] = [{**f, 'palavras': _palavras_do(pal, f['palavra_inicio'], f['palavra_fim'])} for f in fora_do_roteiro(mapa, rot)]
     m2['aprovacao'] = {'versao': n, 'estado': 'aguardando', 'desde': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
     m2['andamento'] = 'Aguardando a sua aprovação do roteiro'; m2['progresso'] = None
     sb('PATCH', f'/rest/v1/projetos?id=eq.{pid}', {'original_meta': m2})
