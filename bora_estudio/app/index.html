@@ -611,7 +611,7 @@ function blocoNotas(id,n,m){const ia=m['nota_ia_v'+n],ed=m['nota_editor_v'+n],f=
   <button class="pill sm" style="margin-top:12px" data-decmarca="${id}:${n}">Marcar esses trechos no ajuste</button></div>`:'';
  const conf=ia&&(ia.rodadas||[]).some(r=>(r.conferencia||[]).length)?`<div class="ln"><span class="tx"><b style="font-size:14px">Conferência das correções</b>${ia.rodadas.filter(r=>(r.conferencia||[]).length).map(r=>`<small style="white-space:normal">Rodada ${r.rodada} (${String(r.nota).replace('.',',')}): ${r.conferencia.map(c=>(c.aconteceu?'✓ ':'✗ ')+esc(c.mudanca)).join('; ')}</small>`).join('')}</span></div>`:'';
  return `<h3 class="rot">Notas da v${n}</h3>${dec}<div class="lst">
- <div class="ln"><span style="width:34px;text-align:center;font-weight:800;font-size:18px;color:${ia?cor(ia.nota):'var(--faint)'}">${ia?f(ia.nota):'·'}</span><span class="tx"><b>Nota da IA${ia?' · '+f(ia.nota)+' de 10':': ainda não saiu'}</b><small style="white-space:normal">${ia?esc(ia.motivo||ia.resumo):'Sai uns segundos depois da prévia. Versões antigas não têm.'}</small></span></div>
+ ${ia?`<div class="ln"><span style="width:34px;text-align:center;font-weight:800;font-size:18px;color:${cor(ia.nota)}">${f(ia.nota)}</span><span class="tx"><b>Nota da IA · ${f(ia.nota)} de 10</b><small style="white-space:normal">${esc(ia.motivo||ia.resumo)}</small></span></div>`:''}
  ${crit}
  ${conf}
  ${ia&&(ia.problemas||[]).length?`<div class="ln"><span class="tx"><b style="font-size:14px">Problemas apontados</b>${ia.problemas.map(p=>`<small style="white-space:normal">${Math.round(p.segundo)} s: ${esc(p.problema)}</small>`).join('')}</span></div>`:''}

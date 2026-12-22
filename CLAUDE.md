@@ -21,6 +21,8 @@ Siga sempre o padrão aprovado em `fabiola_reels_energeticos/PADRAO_PRODUCAO.md`
   No render, o zoom do trecho cai até caber todo mundo com folga dos lados e respiro de 12% acima da cabeça (BORA_RESPIRO), e o recorte centra no grupo; sem rosto, o recorte de sempre.
   BORA_ENQUADRAMENTO=0 desliga. A IA também vê uma folha de quadros de cada take de fala e evita trecho com gente entrando, produto sendo trocado ou câmera mexendo.
 - **Aprendizados dos ajustes** ficam no DNA Global (regras_globais.aprendizados, no Supabase) e valem pra todos os clientes: a IA lê em todo plano.
+- **Nota da IA DESLIGADA (economia):** só a nota do editor fica no app. BORA_NOTA_IA=1 liga de novo a nota automática e a revisão interna descritas abaixo.
+- **Custo por chamada:** original_meta.custo_vN guarda entrada, saída, cache_escrita, cache_leitura e esforço de cada etapa, somando o que veio antes da aprovação do roteiro. BORA_ESFORCO_MAPA (high, medium, low) controla só o mapa.
 - **Notas (assertividade):** cada prévia ganha uma nota da IA de 0 a 10 (avaliacao.py: quadros a cada 2 s + falas + pedido do editor; critérios gancho, storytelling, cortes, enquadramento e complemento, cada um com o motivo; contexto do cliente e do DNA)
   em original_meta.nota_ia_vN. O editor dá a dele no app (nota_editor_vN); o app mostra a diferença e a média.
 - **Revisão interna antes de entregar:** a prévia só chega ao editor com nota da IA >= 7,5 e nenhum critério abaixo de 6 (BORA_NOTA_MIN). Abaixo disso o plano é refeito com os problemas

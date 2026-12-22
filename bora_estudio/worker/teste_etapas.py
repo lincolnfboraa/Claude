@@ -48,6 +48,15 @@ ok('cada fala do roteiro aponta arquivo e intervalo, com a observação de image
 ok('plano usa exatamente as partes do roteiro', [(s['palavra_inicio'], s['palavra_fim']) for s in pl['segmentos']] == [(p['palavra_inicio'], p['palavra_fim']) for p in rot['partes']])
 ok('bastidor considerado e registrado', meta['roteiro_v1']['bastidores'][0]['motivo'] == 'fora do assunto')
 ok('custo e tempo por etapa registrados', [e['etapa'] for e in meta['custo_v1']['etapas']] == ['mapa', 'roteiro', 'roteiro (refeito)', 'plano de edição'] and meta['custo_v1']['etapas'][1]['entrada'] == 1000)
+guardado = dict(meta); os.environ['BORA_APROVAR_ROTEIRO'] = '1'; meta.clear(); p2 = os.path.join(T, 'p2'); os.makedirs(p2); motor.diagnostico = lambda *a: {}
+roda = lambda: motor.tres_etapas(json.loads(json.dumps(meta)), 1, p2, pal, nomes, ['fala', 'fala'], ['a', 'b'], {'nome': 'Fabiola'}, {}, {}, [], [], [], set(), [], '', None, lambda *a: None, sb, 'p2')
+try: roda(); parou = False
+except motor.AguardaAprovacao: parou = True
+antes = [e['etapa'] for e in meta['custo_v1']['etapas']]
+meta['aprovacao']['estado'] = 'aprovado'; meta['roteiro_aprovado_v1'] = [{k: p[k] for k in ('papel', 'palavra_inicio', 'palavra_fim')} for p in meta['roteiro_v1']['partes']]
+roda(); depois = [e['etapa'] for e in meta['custo_v1']['etapas']]
+ok('mapa e roteiro pagos antes da aprovação continuam no custo da versão', parou and antes[0] == 'mapa' and depois == antes + ['plano de edição'] and not meta['custo_v1'].get('parcial'), depois)
+meta.clear(); meta.update(guardado); os.environ['BORA_APROVAR_ROTEIRO'] = '0'
 json.dump(pl, open(os.path.join(pasta, 'plano_v1.json'), 'w'))
 chamadas.clear()
 pl2 = motor.tres_etapas(meta, 2, pasta, pal, nomes, ['fala', 'fala'], ['a', 'b'], {'nome': 'Fabiola'}, {}, {}, [(1, 'troca o card do gancho')], [], [], set(), [], '', None, lambda *a: None, sb, 'p')

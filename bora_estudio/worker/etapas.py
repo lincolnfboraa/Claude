@@ -63,9 +63,10 @@ CUSTO = []                                                         # etapas dest
 
 def _chamar(sistema, conteudo, esquema, nome):
     t0 = time.time()
-    r = plano._chamar_gpt(sistema, conteudo, esquema) if plano.IA == 'gpt' else plano._chamar_claude(sistema, conteudo, esquema)
+    esforco = os.environ.get('BORA_ESFORCO_MAPA', 'high') if nome == 'mapa' else 'high'      # quanto a IA pensa (e gasta) no mapa: high, medium ou low
+    r = plano._chamar_gpt(sistema, conteudo, esquema) if plano.IA == 'gpt' else plano._chamar_claude(sistema, conteudo, esquema, **({'esforco': esforco} if esforco != 'high' else {}))
     u = r.get('_uso') or {}
-    CUSTO.append({'etapa': nome, 'segundos': round(time.time() - t0, 1), 'entrada': u.get('entrada'), 'saida': u.get('saida'), 'modelo': r.get('_modelo')})
+    CUSTO.append({'etapa': nome, 'segundos': round(time.time() - t0, 1), **u, 'entrada': u.get('entrada'), 'saida': u.get('saida'), 'modelo': r.get('_modelo'), 'esforco': esforco})
     return r
 
 def livro(cliente, dna, regras):

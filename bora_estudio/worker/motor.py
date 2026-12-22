@@ -439,40 +439,43 @@ def concluir(pac, res, sb, pasta=None, nota=None):
     sb('PATCH', f'/rest/v1/projetos?id=eq.{pid}', {'original_meta': m})
 
 NOTA_MIN = float(os.environ.get('BORA_NOTA_MIN', '7.5'))     # abaixo disso (ou algum critério abaixo de 6) a prévia volta pra correção antes de chegar ao editor
+NOTA_IA = os.environ.get('BORA_NOTA_IA', '0') == '1'            # nota automática da IA: desligada pra economizar (não muda a edição); BORA_NOTA_IA=1 liga de novo
 REVISOES = int(os.environ.get('BORA_REVISOES', '0'))           # rodadas de correção automática por versão
 
 def avaliar_previa(pac, res, sb, pasta=None, esperado=()):
     """A nota é só apoio: nunca segura a entrega. Passou de BORA_NOTA_MAX_S (padrão 240 s) sem resposta, a prévia segue sem nota."""
+    if not NOTA_IA: return None
     import threading
     box = {}
     def _roda():
         try: box['r'] = _avaliar_previa(pac, res, sb, pasta, esperado)
-        except Exception as e: print('nota da IA falhou:', str(e)[:200], flush=True)
+        except Exception as e: print('nota da IA falhou:', str(e)[:200], flush=True); box['falha'] = str(e)[:200]
     t = threading.Thread(target=_roda, daemon=True); t.start(); t.join(float(os.environ.get('BORA_NOTA_MAX_S', '240')))
-    if t.is_alive(): print('nota da IA demorou demais: entregando a prévia sem nota', flush=True); return None
+    if t.is_alive(): print('nota da IA demorou demais: entregando a prévia sem nota', flush=True); box = {'falha': 'demorou demais'}
+    if box.get('falha') and sb:                       # nota paga e perdida não pode passar em silêncio: fica no projeto
+        try:
+            pid = pac['projeto_id']; m = sb('GET', f'/rest/v1/projetos?id=eq.{pid}&select=original_meta')[0]['original_meta'] or {}
+            m[f"nota_falha_v{pac['n']}"] = box['falha']; sb('PATCH', f'/rest/v1/projetos?id=eq.{pid}', {'original_meta': m})
+        except Exception as e: print('nota da IA (falha):', str(e)[:100], flush=True)
     return box.get('r')
 
 def _avaliar_previa(pac, res, sb, pasta=None, esperado=()):
     """Nota de 0 a 10 da IA pra prévia (critérios com motivo e problemas com o segundo), ou None se não der pra avaliar."""
-    if os.environ.get('BORA_NOTA_IA', '1') == '0': return None
-    try:
-        import avaliacao
-        pid, n = pac['projeto_id'], pac['n']; pasta = pasta or os.path.join(TRAB, pid)
-        previa = os.path.join(pasta, res['arquivos'][0]); pl = json.load(open(os.path.join(pasta, pac['plano'])))
-        pal = [json.load(open(os.path.join(pasta, t))) for t in pac['transcricoes']]
-        ant = sb('GET', f'/rest/v1/versoes?projeto_id=eq.{pid}&numero=eq.{n - 1}&select=feedback') if n > 1 else []
-        meta0 = sb('GET', f'/rest/v1/projetos?id=eq.{pid}&select=original_meta')[0]['original_meta'] or {}
-        pedido = ' '.join(x for x in ((ant[0].get('feedback') if ant else '') or '', meta0.get('briefing') or '') if x).strip()
-        cli = (sb('GET', f"/rest/v1/clientes?id=eq.{pac['cliente_id']}&select=nome,segmento") or [{}])[0]
-        dna = (sb('GET', f"/rest/v1/dna_ativo?cliente_id=eq.{pac['cliente_id']}&select=dna") or [{}])[0].get('dna') or {}
-        formato_ = 'FORMATO: horizontal 16:9 pedido pelo editor (não cobre enquadramento vertical). ' if pl.get('_formato') == 'horizontal' else ''
-        contexto = formato_ + f"cliente {cli.get('nome')} ({cli.get('segmento') or 'segmento não informado'}). DNA do cliente: " + json.dumps(dna, ensure_ascii=False)[:1800]
-        import etapas
-        regras = (sb('GET', '/rest/v1/regras_globais?id=eq.1&select=regras') or [{}])[0].get('regras') or {}
-        cli2 = (sb('GET', f"/rest/v1/clientes?id=eq.{pac['cliente_id']}&select=*") or [{}])[0]
-        return avaliacao.avaliar(previa, pl, pal, pedido, res.get('verif'), pasta, contexto, esperado, livro=etapas.livro(cli2, dna, regras))
-    except Exception as e:
-        print('nota da IA:', str(e)[:150], flush=True); return None
+    import avaliacao
+    pid, n = pac['projeto_id'], pac['n']; pasta = pasta or os.path.join(TRAB, pid)
+    previa = os.path.join(pasta, res['arquivos'][0]); pl = json.load(open(os.path.join(pasta, pac['plano'])))
+    pal = [json.load(open(os.path.join(pasta, t))) for t in pac['transcricoes']]
+    ant = sb('GET', f'/rest/v1/versoes?projeto_id=eq.{pid}&numero=eq.{n - 1}&select=feedback') if n > 1 else []
+    meta0 = sb('GET', f'/rest/v1/projetos?id=eq.{pid}&select=original_meta')[0]['original_meta'] or {}
+    pedido = ' '.join(x for x in ((ant[0].get('feedback') if ant else '') or '', meta0.get('briefing') or '') if x).strip()
+    cli = (sb('GET', f"/rest/v1/clientes?id=eq.{pac['cliente_id']}&select=nome,segmento") or [{}])[0]
+    dna = (sb('GET', f"/rest/v1/dna_ativo?cliente_id=eq.{pac['cliente_id']}&select=dna") or [{}])[0].get('dna') or {}
+    formato_ = 'FORMATO: horizontal 16:9 pedido pelo editor (não cobre enquadramento vertical). ' if pl.get('_formato') == 'horizontal' else ''
+    contexto = formato_ + f"cliente {cli.get('nome')} ({cli.get('segmento') or 'segmento não informado'}). DNA do cliente: " + json.dumps(dna, ensure_ascii=False)[:1800]
+    import etapas
+    regras = (sb('GET', '/rest/v1/regras_globais?id=eq.1&select=regras') or [{}])[0].get('regras') or {}
+    cli2 = (sb('GET', f"/rest/v1/clientes?id=eq.{pac['cliente_id']}&select=*") or [{}])[0]
+    return avaliacao.avaliar(previa, pl, pal, pedido, res.get('verif'), pasta, contexto, esperado, livro=etapas.livro(cli2, dna, regras))
 
 def _timeline(previa, pasta, n, w=96):
     """Uma imagem com 1 quadro por segundo lado a lado (SDR só pra mostrar no app)."""
@@ -623,6 +626,8 @@ def salvar_pausa(pid, n, pasta, meta, nomes, papeis, pal, arqs, mapa, rot, limia
         vg = os.path.join(pasta, 'visao_gemini.json')
         if os.path.exists(vg): v_ = json.load(open(vg)); m2['visao_gemini'] = {'modelo': v_.get('modelo'), 'takes': len(v_.get('takes') or {})}
     except Exception: pass
+    import etapas
+    m2[f'custo_v{n}'] = {'etapas': list(etapas.CUSTO), 'segundos': round(sum(e.get('segundos') or 0 for e in etapas.CUSTO), 1), 'tipo_ajuste': 'novo', 'base': None, 'parcial': True}
     m2['aprovacao'] = {'versao': n, 'estado': 'aguardando', 'desde': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
     m2['andamento'] = 'Aguardando a sua aprovação do roteiro'; m2['progresso'] = None
     sb('PATCH', f'/rest/v1/projetos?id=eq.{pid}', {'original_meta': m2})
@@ -714,7 +719,7 @@ def tres_etapas(meta, n, pasta, pal, nomes, papeis, arqs, cliente, dna, regras, 
                             None, feedbacks, anexos_ia, papeis, brolls, exigidos=exigidos, falas=falas)
         pl = etapas.segmentos_do_roteiro(rot, pl)
     u = pl.get('_uso') or {}
-    etapas.CUSTO.append({'etapa': 'plano de edição', 'segundos': None, 'entrada': u.get('entrada'), 'saida': u.get('saida'), 'modelo': pl.get('_modelo')})
+    etapas.CUSTO.append({'etapa': 'plano de edição', 'segundos': None, **u, 'entrada': u.get('entrada'), 'saida': u.get('saida'), 'modelo': pl.get('_modelo')})
     rot = etapas.completar(rot, pal, nomes, mapa)
     json.dump(rot, open(os.path.join(pasta, f'roteiro_v{n}.json'), 'w'), ensure_ascii=False, indent=1)
     try:
@@ -730,7 +735,7 @@ def tres_etapas(meta, n, pasta, pal, nomes, papeis, arqs, cliente, dna, regras, 
         m2[f'roteiro_v{n}'] = {'ideia_central': rot.get('ideia_central'), 'promessa': rot.get('promessa_da_abertura'), 'validacao': rot.get('validacao'), 'problemas': rot.get('problemas') or [],
                                'bastidores': rot.get('bastidores_considerados') or [], 'melhores': [{**x, 'texto': next((t.get('texto') for t in mapa.get('trechos') or [] if int(t['palavra_inicio']) == int(x['palavra_inicio'])), '')} for x in rot.get('melhores_falas') or []], 'tipo_ajuste': tipo, 'base': custo['base'], 'trocas': trocas,
                                'partes': [{k: p.get(k) for k in ('papel', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'motivo', 'obs_imagem')} for p in rot['partes']]}
-        if correcao and m2.get(f'custo_v{n}'):          # rodadas da revisão interna somam ao custo da versão (não apagam o mapa e o roteiro)
+        if (correcao or (m2.get(f'custo_v{n}') or {}).get('parcial')) and m2.get(f'custo_v{n}'):      # o que veio antes da aprovação (mapa, roteiro, Gemini) e as rodadas da revisão interna somam ao custo da versão
             ant_c = m2[f'custo_v{n}']; custo = {**custo, 'etapas': (ant_c.get('etapas') or []) + custo['etapas'], 'segundos': round((ant_c.get('segundos') or 0) + custo['segundos'], 1)}
         m2[f'custo_v{n}'] = custo
         m2[f'rastreio_v{n}'] = {'trechos': rastreio, 'tempos': tempos}
@@ -815,7 +820,7 @@ def revisar_e_concluir(p, pac, res, etapa, sb, render):
     com os trechos e as opções. render(pac) -> res."""
     pasta = os.path.join(TRAB, pac['projeto_id']); n = pac['n']; rodadas = []; esperado = []
     for k in range(REVISOES + 1):
-        etapa('Revisão interna: um editor sênior está conferindo a prévia', 92 if k == 0 else 93)
+        if NOTA_IA: etapa('Revisão interna: um editor sênior está conferindo a prévia', 92 if k == 0 else 93)
         nota = avaliar_previa(pac, res, sb, esperado=[f"{round(x['segundo'])} a {round(x.get('fim', x['segundo']))} s: {x.get('mudanca_esperada', '')}" for x in esperado])
         copia_p, copia_v = os.path.join(pasta, f'plano_v{n}_rodada{k}.json'), os.path.join(pasta, f'previa_v{n}_rodada{k}.mp4')
         shutil.copyfile(os.path.join(pasta, pac['plano']), copia_p); shutil.copyfile(os.path.join(pasta, res['arquivos'][0]), copia_v)

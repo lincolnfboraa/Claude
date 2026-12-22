@@ -76,10 +76,12 @@ def avaliar(previa, pl, pal, pedido, verif, pasta, contexto='', esperado=(), liv
         out, modelo = json.loads(r.output_text), r.model
     else:
         import anthropic
-        msg = anthropic.Anthropic(timeout=float(os.environ.get('BORA_NOTA_TIMEOUT', '120')), max_retries=1).messages.create(model=plano.MODELO, max_tokens=4000, system=(livro + '\n\n' if livro else '') + RUBRICA,
+        msg = anthropic.Anthropic(timeout=float(os.environ.get('BORA_NOTA_TIMEOUT', '220')), max_retries=0).messages.create(model=plano.MODELO, max_tokens=10000, system=(livro + '\n\n' if livro else '') + RUBRICA,
             output_config={'format': {'type': 'json_schema', 'schema': ESQ}},
             messages=[{'role': 'user', 'content': [{'type': 'text', 'text': texto}, {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': img}}]}])
+        if msg.stop_reason != 'end_turn': raise RuntimeError(f'nota incompleta ({msg.stop_reason}, {msg.usage.output_tokens} tokens)')
         out, modelo = json.loads(next(b.text for b in msg.content if b.type == 'text')), msg.model
+        out['uso'] = plano.uso(msg.usage)
     lim = lambda x: round(min(10.0, max(0.0, float(x))), 1)
     out['nota'] = lim(out['nota']); out['criterios'] = {c: {'nota': lim(v['nota']), 'motivo': v['motivo']} for c, v in out['criterios'].items()}
     out['problemas'] = out['problemas'][:8]; out['conferencia'] = out.get('conferencia') or []; out['modelo'] = modelo

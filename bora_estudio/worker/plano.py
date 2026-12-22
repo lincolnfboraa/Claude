@@ -150,13 +150,17 @@ def gerar(palavras, arquivos, cliente, dna, regras, briefing='', anterior=None, 
                       ', e o editor pediu que ele entre no storytelling. Refaça o plano com pelo menos um trecho de fala de cada um desses arquivos, no ponto da história em que fizer mais sentido.')
     return plano
 
-def _chamar_claude(sistema, conteudo, esquema=None):
+def uso(u):
+    """Tokens cobrados de uma resposta do Claude (o que foi pro cache e o que veio dele é cobrado à parte e não aparece em input_tokens)."""
+    return {'entrada': u.input_tokens, 'saida': u.output_tokens, 'cache_escrita': getattr(u, 'cache_creation_input_tokens', 0) or 0, 'cache_leitura': getattr(u, 'cache_read_input_tokens', 0) or 0}
+
+def _chamar_claude(sistema, conteudo, esquema=None, esforco='high'):
     import anthropic
     client = anthropic.Anthropic()                      # lê ANTHROPIC_API_KEY do ambiente
     with client.beta.messages.stream(
         model=MODELO, max_tokens=32000,
         betas=['server-side-fallback-2026-07-01'], fallbacks='default',     # se o modelo recusar, o servidor tenta outro
-        output_config={'effort': 'high', 'format': {'type': 'json_schema', 'schema': esquema or ESQUEMA}},
+        output_config={'effort': esforco, 'format': {'type': 'json_schema', 'schema': esquema or ESQUEMA}},
         system=[{'type': 'text', 'text': sistema[0]}] + [{'type': 'text', 'text': t, 'cache_control': {'type': 'ephemeral'}} for t in sistema[1:]],
         messages=[{'role': 'user', 'content': conteudo}],
     ) as st:
@@ -167,7 +171,7 @@ def _chamar_claude(sistema, conteudo, esquema=None):
         raise RuntimeError('o plano ficou grande demais (max_tokens)')
     plano = json.loads(next(b.text for b in msg.content if b.type == 'text'))
     plano['_modelo'] = msg.model
-    plano['_uso'] = {'entrada': msg.usage.input_tokens, 'saida': msg.usage.output_tokens}
+    plano['_uso'] = uso(msg.usage)
     return plano
 
 def _chamar_gpt(sistema, conteudo, esquema=None):
