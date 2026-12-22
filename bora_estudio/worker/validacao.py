@@ -4,14 +4,15 @@ import json, re, subprocess, unicodedata
 
 def _n(t): return re.sub(r'[^a-z0-9]', '', unicodedata.normalize('NFKD', t.lower()).encode('ascii', 'ignore').decode())
 
-def verificar(arq, pl, tokens, dur, altura, hdr_origem, aplicadas, n_destaques, vocab=None, base=None):
+def verificar(arq, pl, tokens, dur, altura, hdr_origem, aplicadas, n_destaques, vocab=None, base=None, formato=None):
     itens = []
     pr = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_type,height,color_transfer:format=duration',
                                     '-of', 'json', arq], capture_output=True, text=True).stdout or '{}')
     v = next((x for x in pr.get('streams', []) if x.get('codec_type') == 'video'), {})
     a = any(x.get('codec_type') == 'audio' for x in pr.get('streams', []))
     d = float((pr.get('format') or {}).get('duration', 0) or 0)
-    itens.append(('Resolução', v.get('height') == altura, f"{v.get('height')}p (esperado {altura}p)"))
+    import montagem as _m; esp = _m.tela(altura, formato)[1]
+    itens.append(('Resolução', v.get('height') == esp, f"{v.get('height')}p (esperado {esp}p{', horizontal' if formato == 'horizontal' else ''})"))
     hdr = v.get('color_transfer') in ('arib-std-b67', 'smpte2084')
     itens.append(('Cor do original preservada', hdr == hdr_origem, 'HDR mantido' if hdr else ('SDR como o original' if not hdr_origem else 'HDR perdido')))
     itens.append(('Duração', abs(d - dur) < 0.5, f'{d:.1f} s'))
@@ -40,7 +41,7 @@ def verificar(arq, pl, tokens, dur, altura, hdr_origem, aplicadas, n_destaques, 
     pedidas = len([i for i in pl.get('insercoes') or []])
     if pedidas: itens.append(('Imagens e vídeos anexados', aplicadas == pedidas, f'{aplicadas} de {pedidas} aplicados'))
     if pl.get('destaques'): itens.append(('Destaques', n_destaques > 0, f'{n_destaques} no vídeo'))
-    leg = legibilidade(base, tokens, dur) if base else None
+    leg = legibilidade(base, tokens, dur, formato=formato) if base else None
     if leg: itens.append(('Legenda legível sobre a imagem', leg[0], leg[1]))
     itens.append(('Rosto livre e textos legíveis', None, 'precisa olhar na prévia'))
     itens.append(('Imagem sem filtros', True, 'o motor não aplica filtros nem suavização'))
@@ -49,7 +50,7 @@ def verificar(arq, pl, tokens, dur, altura, hdr_origem, aplicadas, n_destaques, 
 
 PISO_MBPS = {24: 0.0, 16: 4.0, 10: 6.0}       # abaixo disso, com 'alta' ou 'máxima', algo ficou comprimido demais (vídeo muito simples pode dar alarme falso)
 
-def legibilidade(base, tokens, dur, passo=2.0):
+def legibilidade(base, tokens, dur, passo=2.0, formato=None):
     """Mede o fundo REAL (vídeo sem texto) atrás da legenda branca nos momentos com fala: fundo claro demais tira o contraste.
     Devolve (ok, detalhe) ou None se não der pra medir."""
     try:
@@ -61,13 +62,16 @@ def legibilidade(base, tokens, dur, passo=2.0):
         amostras = amostras[:20]
         if not amostras: return None
         tm = 'zscale=t=linear:npl=1000,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
+        lw, lh = (480, 270) if formato == 'horizontal' else (270, 480)
+        y0, y1 = (int(lh * 1010 / 1200), int(lh * 1120 / 1200)) if formato == 'horizontal' else (int(480 * 1290 / 1920), int(480 * 1470 / 1920))
+        x0, x1 = (150, 330) if formato == 'horizontal' else (54, 216)          # faixa onde a legenda fica
         ruins = []
         for t in amostras:
-            r = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{t:.2f}', '-i', base, '-frames:v', '1', '-vf', f'{tm}scale=270:480,format=gray', '-f', 'rawvideo', '-'], capture_output=True)
-            if len(r.stdout) != 270 * 480:
-                r = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{t:.2f}', '-i', base, '-frames:v', '1', '-vf', 'scale=270:480,format=gray', '-f', 'rawvideo', '-'], capture_output=True)
-            if len(r.stdout) != 270 * 480: continue
-            a = np.frombuffer(r.stdout, np.uint8).reshape(480, 270)[int(480 * 1290 / 1920):int(480 * 1470 / 1920), 54:216] / 255.0
+            r = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{t:.2f}', '-i', base, '-frames:v', '1', '-vf', f'{tm}scale={lw}:{lh},format=gray', '-f', 'rawvideo', '-'], capture_output=True)
+            if len(r.stdout) != lw * lh:
+                r = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{t:.2f}', '-i', base, '-frames:v', '1', '-vf', f'scale={lw}:{lh},format=gray', '-f', 'rawvideo', '-'], capture_output=True)
+            if len(r.stdout) != lw * lh: continue
+            a = np.frombuffer(r.stdout, np.uint8).reshape(lh, lw)[y0:y1, x0:x1] / 255.0
             if a.mean() > 0.72 or (a > 0.82).mean() > 0.35: ruins.append(t)
         if not amostras: return None
         if not ruins: return True, f'fundo com contraste nos {len(amostras)} momentos medidos'
@@ -75,7 +79,7 @@ def legibilidade(base, tokens, dur, passo=2.0):
     except Exception as e:
         print('legibilidade:', str(e)[:100], flush=True); return None
 
-def verificar_final(arq, dur, altura, hdr_origem, crf):
+def verificar_final(arq, dur, altura, hdr_origem, crf, formato=None):
     """Confere o 4K gerado (antes de entregar): tamanho, codec, 10 bits, HDR, duração, áudio e taxa de bits real.
     Mesmo formato da verificação da prévia: [{item, ok (True/False/None), detalhe}]."""
     pr = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height,pix_fmt,color_transfer,color_primaries:format=duration,size',
@@ -83,8 +87,8 @@ def verificar_final(arq, dur, altura, hdr_origem, crf):
     v = next((x for x in pr.get('streams', []) if x.get('codec_type') == 'video'), {})
     a = any(x.get('codec_type') == 'audio' for x in pr.get('streams', []))
     f = pr.get('format') or {}; d = float(f.get('duration', 0) or 0); tam = int(f.get('size', 0) or 0)
-    w, h = v.get('width'), v.get('height'); ow = altura * 9 // 16
-    itens = [('Resolução 4K', w == ow and h == altura, f'{w}×{h} (esperado {ow}×{altura})'),
+    w, h = v.get('width'), v.get('height'); import montagem as _m; ow, oh = _m.tela(altura, formato)
+    itens = [('Resolução 4K', w == ow and h == oh, f'{w}×{h} (esperado {ow}×{oh})'),
              ('HEVC 10 bits', v.get('codec_name') == 'hevc' and v.get('pix_fmt') == 'yuv420p10le', f"{v.get('codec_name')} {v.get('pix_fmt')}")]
     hdr = v.get('color_transfer') == 'arib-std-b67' and v.get('color_primaries') == 'bt2020'
     itens.append(('Cor HDR (HLG, BT.2020)', hdr == hdr_origem, 'HDR mantido' if hdr else ('SDR como o original' if not hdr_origem else 'HDR perdido')))

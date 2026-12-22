@@ -121,10 +121,11 @@ def rostos_no_tempo(video, largura=360, passo=1.0):
 
 RESPIRO = float(os.environ.get('BORA_RESPIRO', '0.12'))       # espaço livre acima da cabeça: 12% da altura do quadro (Fabiola: ~270 px em 1920 = 14%)
 
-def recorte(W, H, z, fy, caixas):
+def recorte(W, H, z, fy, caixas, horizontal=False):
     """Recorte (cw, ch, x, y) em pixels do original em pé. Sem rostos: o de sempre (centro, zoom z).
     Com rostos: o zoom cai até caber todo mundo com folga dos lados e respiro em cima; o recorte centra no grupo."""
-    cw0, ch0 = (H * 9 / 16, H) if W / H > 9 / 16 else (W, W * 16 / 9)
+    p = 16 / 9 if horizontal else 9 / 16                               # proporção do vídeo entregue (largura / altura)
+    cw0, ch0 = (H * p, H) if W / H > p else (W, W / p)
     def tam(zz): return round(cw0 / zz / 2) * 2, round(ch0 / zz / 2) * 2
     def lim(v, a, b): return int(min(max(v, a), b))
     if not caixas:

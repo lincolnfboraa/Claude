@@ -111,7 +111,7 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
     pasta = pasta or os.path.join(TRAB, pid)
     pcs, tokens, dur = montagem.pecas(pl, arqs, pal, pasta)
     if not pcs: raise RuntimeError('o plano não gerou nenhum trecho')
-    base = os.path.join(pasta, f'_base_{altura}.mp4')
+    base = os.path.join(pasta, f'_base_{altura}.mp4'); fmt = pl.get('_formato') or 'vertical'
     a, b = faixa
     prog = (lambda f, txt='Montando o vídeo a partir dos originais': etapa(txt, a + int((b - a) * f))) if etapa else None
     tokens_orig = tokens                                       # a verificação compara com o que foi FALADO; a tela usa os termos trocados
@@ -121,7 +121,7 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
         pl = {**pl, 'destaques': [{**d, 'linhas': [{**l, 'texto': vocabulario.mascarar_texto(l.get('texto', ''), vocab)} for l in d.get('linhas', [])]} for d in pl.get('destaques', [])]}
         if pl.get('titulo'): pl['titulo'] = {k: (vocabulario.mascarar_texto(v, vocab) if isinstance(v, str) else v) for k, v in pl['titulo'].items()}
         if (pl.get('_gancho') or {}).get('frase'): pl['_gancho'] = {**pl['_gancho'], 'frase': vocabulario.mascarar_texto(pl['_gancho']['frase'], vocab)}
-    ro = textos.Roteiro(tokens, dur, cores.get('leg'), cores.get('dest'))
+    ro = textos.Roteiro(tokens, dur, cores.get('leg'), cores.get('dest'), fmt)
     for d in pl.get('destaques', []): ro.destaque(d)           # antes da montagem: os efeitos sonoros precisam saber quando cada destaque entra
     lista_sfx = None
     if sfx:                                                    # efeitos sonoros (opcional por projeto): whoosh nas trocas de história, pop nos destaques
@@ -132,10 +132,10 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
         print(f'efeitos sonoros: {len(lista_sfx)} no vídeo', flush=True)
     capa = next((x for x in pl.get('_anexos', []) if x.get('capa_final') and os.path.exists(x.get('caminho', ''))), None)      # capa final anexada no app
     hdr = montagem.render_base(pcs, arqs, base, altura, crf_i, prog, sfx=lista_sfx or None, capa={'imagem': capa['caminho'], 'dur': CAPA_FINAL_S} if capa else None,
-                               rostos=pl.get('_rostos'))
+                               rostos=pl.get('_rostos'), formato=fmt)
     if pl.get('broll') and pl.get('_broll_arquivos'):
         if etapa: etapa('Encaixando as cenas de ambiente (B-roll)', a + int((b - a) * 0.9))
-        base = montagem.aplicar_broll(base, os.path.join(pasta, f'_broll_{altura}.mp4'), pl, tokens, dur, arqs, altura, pasta, hdr, crf=crf_i)
+        base = montagem.aplicar_broll(base, os.path.join(pasta, f'_broll_{altura}.mp4'), pl, tokens, dur, arqs, altura, pasta, hdr, crf=crf_i, formato=fmt)
     anexos = [x for x in pl.get('_anexos', []) if os.path.exists(x.get('caminho', '')) and not x.get('capa_final')]     # a capa final não entra nas inserções da IA
     if pl.get('insercoes') and anexos:
         cb = anda.inicio(0, montagem.quadros(base)) if anda else (etapa('Encaixando imagens e vídeos anexados', b) if etapa else None)
@@ -143,7 +143,7 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
     if ro.desfoque: base = montagem.desfocar(base, os.path.join(pasta, f'_selo_{altura}.mp4'), ro.desfoque, crf_i)
     logo = os.path.join(pasta, pl.get('_logo_selo') or 'logo_cliente.png')    # logo do cliente embaixo do selo de campanha (se existir na pasta do projeto)
     if ro.selos and os.path.exists(logo):
-        t0s, t1s = ro.selos[0]; base = montagem.sobrepor_imagem(base, os.path.join(pasta, f'_logo_{altura}.mp4'), logo, t0s + 0.15, t1s, 0.5, 0.635, 0.6, hdr, crf_i)
+        t0s, t1s = ro.selos[0]; base = montagem.sobrepor_imagem(base, os.path.join(pasta, f'_logo_{altura}.mp4'), logo, t0s + 0.15, t1s, 0.5, *((0.78, 0.26) if fmt == 'horizontal' else (0.635, 0.6)), hdr, crf_i)
     g = pl.get('_gancho') or {}; modelo = g.get('template') or 'ia'
     tit = dict(pl.get('titulo') or {})
     if g.get('frase'): tit['frase'] = g['frase']; tit['pergunta'] = g['frase'] if modelo in ('premium', 'ia') else tit.get('pergunta', '')
@@ -250,6 +250,9 @@ def preparar(p, etapa, sb, correcao=None):
         pronto = os.path.join(pasta, f'plano_v{n}.json')
         if os.path.exists(pronto):                     # retomada: reaproveita o plano já pago desta versão
             pl = json.load(open(pronto))
+        elif anterior and not correcao and (meta.get('so_formato') or {}).get('para') == n:      # só trocar o formato: mesma edição aprovada, sem chamar a IA de novo
+            pl = json.loads(json.dumps(anterior)); pl['nao_feito'] = ''
+            pl['resumo'] = f"Mesma edição da v{n - 1}, agora em {'horizontal (16:9)' if meta.get('formato') == 'horizontal' else 'vertical (9:16)'}."
         else:
             import plano as plano_ia                   # só o VPS precisa da IA; o render externo não
             g = meta.get('gancho') or {}; exata, ideia = gancho_texto(g.get('frase'))
@@ -266,6 +269,7 @@ def preparar(p, etapa, sb, correcao=None):
                 pedido_sens = ('Termos sensíveis (nomes comerciais de medicamentos: ' + ', '.join(sens['termos'][:8]) + '): NÃO use em título, destaque nem palavra solta, e prefira não escolher trechos que só '
                                'citem marca; a legenda troca por termos genéricos. Prefira trechos que falem das medicações como classe e do cuidado com o rim, sem promessa de efeito nem tom de venda.')
             anexos_ia = [a for a in (meta.get('anexos') or []) if not a.get('capa_final') and a not in casados]       # o mesmo take de novo não é inserção: é pedido de uso
+            if meta.get('formato') == 'horizontal': pedido_sens += ' FORMATO: este vídeo sai em HORIZONTAL 16:9 (não é Reels em pé). A imagem gravada aparece quase inteira; prefira os quadros total, aberto e medio, e poucos destaques.'
             pedido_sens += (' ' + avaliacao_anterior(meta, n)) if n > 1 and not correcao else ''
             mt = marcas_texto(meta, nomes, pal)
             if mt: pedido_sens += '\n' + mt
@@ -306,6 +310,7 @@ def preparar(p, etapa, sb, correcao=None):
         pl['_anexos'] = [a for a in (meta.get('anexos') or []) if a not in casados]; pl['_exigidos'] = [nomes[i] for i in sorted(exigidos)]; pl['_exigidos_i'] = sorted(exigidos)
         pl['_gancho'] = {**(meta.get('gancho') or {}), 'frase': gancho_texto((meta.get('gancho') or {}).get('frase'))[0]}   # template e título EXATO (observação do editor não vira título)
         pl['_broll_arquivos'] = [b['ai'] for b in brolls]
+        pl['_formato'] = 'horizontal' if meta.get('formato') == 'horizontal' else 'vertical'      # fica no plano: o 4K sai no mesmo formato da prévia aprovada
         escolhidos = {int(b['video']) for b in pl.get('broll') or []}
         if escolhidos: etapa('Medindo a estabilidade das cenas escolhidas', 30)
         for b in brolls:                               # mede o tremor só dos takes que a IA escolheu (cache pros ajustes)
@@ -367,7 +372,7 @@ def renderizar(pac, etapa, pasta=None):
         etapa('Conferindo a prévia (áudio, palavras, resolução, anexos)', 88)
         import validacao
         n_dest = len(pl.get('destaques') or []) if any(',K,' in l for l in open(saida_txt + '.ass')) else 0
-        verif = validacao.verificar(previa, pl, tokens_v, dur, 854, hdr, insercoes.APLICADAS if pl.get('insercoes') else 0, n_dest, vocab=pac.get('vocabulario'), base=base)
+        verif = validacao.verificar(previa, pl, tokens_v, dur, 854, hdr, insercoes.APLICADAS if pl.get('insercoes') else 0, n_dest, vocab=pac.get('vocabulario'), base=base, formato=pl.get('_formato'))
         if pl.get('_exigidos'):
             G = montagem.indice_global(pal); usados = {G[int(sg['palavra_inicio'])][0] for sg in pl['segmentos']}
             faltou = [nm for nm, i in zip(pl['_exigidos'], pl.get('_exigidos_i') or []) if i not in usados]
@@ -392,7 +397,7 @@ def renderizar(pac, etapa, pasta=None):
     etapa('Conferindo o 4K (resolução, HDR e taxa de bits)', 99)
     try:
         import validacao
-        verif = validacao.verificar_final(leg, dur, altura, hdr, int(pac.get('crf_final') or 24))
+        verif = validacao.verificar_final(leg, dur, altura, hdr, int(pac.get('crf_final') or 24), pl.get('_formato'))
     except Exception as e:
         verif = [{'item': 'Verificação do 4K', 'ok': None, 'detalhe': 'não verificado: ' + str(e)[:80]}]
     zipf = os.path.join(fim, nome + '_final.zip')
@@ -460,7 +465,8 @@ def _avaliar_previa(pac, res, sb, pasta=None, esperado=()):
         pedido = ' '.join(x for x in ((ant[0].get('feedback') if ant else '') or '', meta0.get('briefing') or '') if x).strip()
         cli = (sb('GET', f"/rest/v1/clientes?id=eq.{pac['cliente_id']}&select=nome,segmento") or [{}])[0]
         dna = (sb('GET', f"/rest/v1/dna_ativo?cliente_id=eq.{pac['cliente_id']}&select=dna") or [{}])[0].get('dna') or {}
-        contexto = f"cliente {cli.get('nome')} ({cli.get('segmento') or 'segmento não informado'}). DNA do cliente: " + json.dumps(dna, ensure_ascii=False)[:1800]
+        formato_ = 'FORMATO: horizontal 16:9 pedido pelo editor (não cobre enquadramento vertical). ' if pl.get('_formato') == 'horizontal' else ''
+        contexto = formato_ + f"cliente {cli.get('nome')} ({cli.get('segmento') or 'segmento não informado'}). DNA do cliente: " + json.dumps(dna, ensure_ascii=False)[:1800]
         import etapas
         regras = (sb('GET', '/rest/v1/regras_globais?id=eq.1&select=regras') or [{}])[0].get('regras') or {}
         cli2 = (sb('GET', f"/rest/v1/clientes?id=eq.{pac['cliente_id']}&select=*") or [{}])[0]
@@ -471,7 +477,7 @@ def _avaliar_previa(pac, res, sb, pasta=None, esperado=()):
 def _timeline(previa, pasta, n, w=96):
     """Uma imagem com 1 quadro por segundo lado a lado (SDR só pra mostrar no app)."""
     try:
-        dur = montagem.duracao(previa); k = max(1, min(120, int(dur))); h = round(w * 16 / 9 / 2) * 2
+        dur = montagem.duracao(previa); k = max(1, min(120, int(dur))); W_, H_ = montagem.sondar(previa)[:2]; w = 160 if W_ > H_ else w; h = round(w * H_ / W_ / 2) * 2 if W_ > H_ else round(w * 16 / 9 / 2) * 2
         arq = os.path.join(pasta, f'timeline_v{n}.jpg')
         tm = 'zscale=t=linear:npl=1000,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
         for t_ in (tm, ''):
@@ -539,6 +545,14 @@ def diagnostico(nomes, papeis, pal, arqs, mapa, rot, limiar, meta):
     avisos = []
     if any(x.get('cor') and 'SDR' in x['cor'] for x in arquivos): avisos.append('Os vídeos chegaram em SDR (sem HDR). No iPhone, envie o original: Opções > Atual.')
     if limiar and len(quem) > 1: avisos.append('Parece haver mais de uma pessoa falando (pela altura da voz). Confirme quem é quem: ' + ', '.join(sorted(quem)) + '.')
+    deit = pe = 0
+    for a in arqs:
+        try: w_, h_ = montagem.sondar(a)[:2]
+        except Exception: continue
+        if w_ > h_: deit += 1
+        else: pe += 1
+    if deit and meta.get('formato') != 'horizontal': avisos.append('Vídeo gravado em horizontal, mas o formato escolhido é vertical: as laterais serão cortadas. Dá pra trocar o formato depois da prévia.')
+    if pe and meta.get('formato') == 'horizontal': avisos.append('Tem vídeo gravado em pé num projeto horizontal: ele será bem cortado em cima e embaixo.')
     n_ruim = sum(1 for t in tr if t.get('qualidade') == 'ruim')
     if n_ruim: avisos.append(f'{n_ruim} trecho(s) com fala pouco limpa (hesitação, frase cortada ou erro). Veja se algum precisa ficar.')
     if por_papel.get('bastidor'): avisos.append(f"{por_papel['bastidor']} trecho(s) parecem bastidor (conversa fora do assunto). Ficam de fora, a menos que você restaure.")

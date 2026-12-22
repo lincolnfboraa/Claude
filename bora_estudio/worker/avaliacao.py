@@ -42,9 +42,10 @@ Se o pedido trouxer 'Mudanças esperadas', confira CADA uma nesta versão (confe
 def _folha(previa, saida, passo=2.0):
     dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', previa], capture_output=True, text=True).stdout or 0)
     n = max(1, min(32, int(dur / passo))); passo = dur / n; cols = 8; lin = -(-n // cols)
+    import montagem; w_, h_ = montagem.sondar(previa)[:2]; larg = 320 if w_ > h_ else 180      # horizontal precisa de mais largura pra IA enxergar
     tm = 'zscale=t=linear:npl=1000,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,'
     for t_ in (tm, ''):
-        r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', previa, '-vf', f'fps=1/{passo:.3f},{t_}scale=180:-2,tile={cols}x{lin}', '-frames:v', '1', '-q:v', '4', saida], capture_output=True)
+        r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', previa, '-vf', f'fps=1/{passo:.3f},{t_}scale={larg}:-2,tile={cols}x{lin}', '-frames:v', '1', '-q:v', '4', saida], capture_output=True)
         if r.returncode == 0 and os.path.exists(saida): return saida, [round(i * passo, 1) for i in range(n)], dur
     return None, [], dur
 

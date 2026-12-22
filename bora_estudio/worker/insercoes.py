@@ -70,7 +70,7 @@ def camada(ins, anexo, t0, t1, W, H, pasta, lado, base=None, hdr=True):
     modo = 'tela_cheia' if video else ins.get('modo', 'tela_cheia')
     if video: fontes = _quadros_video(anexo['caminho'], pasta + '_v', W, H, n)
     else: img = Image.open(anexo['caminho']).convert('RGBA')
-    quadro = (not video) and img.getchannel('A').getextrema()[0] < 250 and 0.5 <= img.width / img.height <= 0.62
+    quadro = (not video) and H > W and img.getchannel('A').getextrema()[0] < 250 and 0.5 <= img.width / img.height <= 0.62
     if quadro:                                   # PNG transparente 9:16 já composto: ocupa o quadro inteiro
         modo = 'quadro'; img = img.resize((W, H), Image.LANCZOS)
         try: masks = mascaras_pessoa(base, t0, n, W, H, hdr) if base else None

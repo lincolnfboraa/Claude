@@ -88,3 +88,7 @@ Siga sempre o padrão aprovado em `fabiola_reels_energeticos/PADRAO_PRODUCAO.md`
   A aprovação grava `roteiro_aprovado_vN` e libera a fila; o motor aplica exatamente essa lista (sem refazer pela IA) e segue pro plano. Reinício do servidor não repete a IA (lê roteiro_vN.json).
   `BORA_APROVAR_ROTEIRO=0` ou `original_meta.edicao_direta` pulam a pausa. Ajustes de versões seguintes não pausam.
 
+- **Formato do vídeo (`original_meta.formato`: 'vertical' padrão | 'horizontal'):** o formato fica gravado no plano (`_formato`), então o 4K sai igual à prévia aprovada. `altura` é sempre o LADO MAIOR
+  (`montagem.tela`): horizontal 854x480 na prévia e 3840x2160 no 4K, zoom bem leve (`ENQ_H`), textos na tela virtual de `textos.TELAS`, cache `_trechos_{altura}h`. Briefing não muda o formato.
+  "Refazer em horizontal/vertical" no app grava `so_formato={para: n}`: a versão n reaproveita o plano anterior sem chamar a IA. Teste: `teste_formato.py`.
+- **Palavra solta do Whisper** (`montagem.realinhar_soltas`): 1ª palavra marcada segundos antes da frase, num ponto sem voz, volta pra perto dela (o vídeo abria com a pessoa se posicionando).

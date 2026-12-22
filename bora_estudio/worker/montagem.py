@@ -10,6 +10,14 @@ import numpy as np
 
 FPS = 30000 / 1001
 ENQ = {'total': (1.0, 0.30), 'aberto': (1.18, 0.30), 'medio': (1.32, 0.28), 'fechado': (1.48, 0.26)}   # zoom, posição do rosto (aprovados na Fabiola)
+# Horizontal: a imagem gravada aparece quase inteira; o zoom só disfarça a emenda dos cortes
+ENQ_H = {'total': (1.0, 0.30), 'aberto': (1.0, 0.30), 'medio': (1.06, 0.30), 'fechado': (1.14, 0.29)}
+def tela(altura, formato=None):
+    """(largura, altura) do vídeo. `altura` é sempre o LADO MAIOR (854 na prévia, até 3840 no 4K): vertical 480x854, horizontal 854x480."""
+    menor = altura * 9 // 16
+    return (altura, menor - menor % 2) if formato == 'horizontal' else (menor, altura)
+def pasta_trechos(pasta, altura, formato=None):
+    return os.path.join(pasta, f"_trechos_{altura}{'h' if formato == 'horizontal' else ''}")      # cache separado: trecho vertical nunca entra num vídeo horizontal
 # Pausas: silêncio de verdade (abaixo do limiar) maior que min_s vira 2*mantem_s; nas pontas de cada trecho sobra borda_s.
 # Antes: 0,30 / 0,10 / 0,18 (cada junção carregava uns 0,36 s de silêncio; o motor ainda protege 120 ms depois de cada palavra, e o total da pausa interna fica uns 0,24 s). Ajuste fino por projeto no bora.env (BORA_PAUSA_*).
 PAUSA = {'limiar_db': -45, 'min_s': float(os.environ.get('BORA_PAUSA_MIN', '0.25')), 'mantem_s': float(os.environ.get('BORA_PAUSA_MANTEM', '0.04')),
@@ -193,15 +201,34 @@ def indice_global(palavras):
     """Numeração única das palavras de todos os arquivos (é o que a IA usa no plano): g -> (arquivo_idx, k)."""
     return [(ai, k) for ai, pw in enumerate(palavras) for k in range(len(pw))]
 
+SOLTA_S = 2.5
+def realinhar_soltas(pw, env, hop=0.02):
+    """O Whisper às vezes joga a 1ª palavra de uma frase pra segundos antes dela, num ponto sem voz ('Esse' em 0,2 s e 'ano' em 8,5 s): o vídeo
+    abria com a pessoa ainda se posicionando. Palavra isolada (nada perto antes, mais de 2,5 s até a próxima), sem voz onde foi marcada
+    e com voz logo antes da próxima, vai pro lugar certo. Devolve uma lista nova; as posições (índices) não mudam."""
+    if not pw or not len(env): return pw
+    def pico(a, b):
+        x = env[max(0, int(a / hop)):max(1, int(b / hop) + 1)]; return float(x.max()) if len(x) else -99.0
+    fala = float(np.median([pico(w['s'], w['e']) for w in pw])); out = [dict(w) for w in pw]
+    for k in range(len(out) - 1):
+        w, prox = out[k], out[k + 1]
+        if prox['s'] - w['s'] < SOLTA_S or (k and w['s'] - out[k - 1]['e'] < 1.0): continue
+        if pico(w['s'], min(w['e'], w['s'] + 0.8)) > fala - 15 or pico(prox['s'] - 0.4, prox['s'] - 0.06) < fala - 15: continue
+        novo = max(w['s'], prox['s'] - 0.4)
+        print(f"palavra solta '{w['w']}' reposicionada: {w['s']:.1f} s -> {novo:.1f} s", flush=True)
+        w['s'], w['e'] = round(novo, 3), round(prox['s'] - 0.02, 3)
+    return out
+
 def pecas(plano, arquivos, palavras, pasta):
     """Plano -> peças [(arquivo_idx, frame_ini, frame_fim, quadro)] e palavras no tempo do vídeo montado."""
-    G = indice_global(palavras); out, tokens, t_out, envs = [], [], 0.0, {}
+    G = indice_global(palavras); out, tokens, t_out, envs, certas = [], [], 0.0, {}, {}
     corr = {int(c['palavra']): c['texto'] for c in plano.get('correcoes', []) if str(c.get('palavra', '')).isdigit() or isinstance(c.get('palavra'), int)}
     for sg in plano['segmentos']:
         g0, g1 = max(0, int(sg['palavra_inicio'])), min(len(G) - 1, int(sg['palavra_fim']))
         if g1 < g0 or G[g0][0] != G[g1][0]: continue          # um segmento fica dentro de um arquivo só
-        ai = G[g0][0]; pw = palavras[ai]; k0, k1 = G[g0][1], G[g1][1]
-        if ai not in envs: envs[ai] = envelope(wav16(arquivos[ai], os.path.join(pasta, f'audio_{ai + 1:02d}.wav')))
+        ai = G[g0][0]; k0, k1 = G[g0][1], G[g1][1]
+        if ai not in envs: envs[ai] = envelope(wav16(arquivos[ai], os.path.join(pasta, f'audio_{ai + 1:02d}.wav'))); certas[ai] = realinhar_soltas(palavras[ai], envs[ai])
+        pw = certas[ai]
         a = borda_inicio(envs[ai], pw[k0]['s']); b = borda_fim(envs[ai], pw[k1]['e'])
         for x, y in tirar_pausas(a, b, envs[ai], pw[k0:k1 + 1]):
             fa, fb = round(x * FPS), round(y * FPS)
@@ -297,16 +324,16 @@ def quadro_jpg(video, saida, largura=512):
     return None
 
 BROLL_APLICADOS = 0
-def aplicar_broll(base, saida, pl, tokens, dur, arquivos, altura, pasta, hdr, crf=14):
+def aplicar_broll(base, saida, pl, tokens, dur, arquivos, altura, pasta, hdr, crf=14, formato=None):
     """Cenas de ambiente cobrindo a imagem durante a locução (a voz continua). Tudo em HDR do original:
     recorte vertical + escala como os takes, sobreposto direto em 10 bits (sem conversão de cor, sem filtro)."""
     global BROLL_APLICADOS
     BROLL_APLICADOS = 0
     amb = pl.get('_broll_arquivos') or []
-    OH = altura; OW = OH * 9 // 16
+    OW, OH = tela(altura, formato); prop = 16 / 9 if formato == 'horizontal' else 9 / 16
     transf_base = sondar(base)[2]; params, tags = x265(transf_base)
     nv = os.environ.get('BORA_INTERMEDIARIO') == 'nvenc'
-    cache = os.path.join(pasta, f'_trechos_{altura}'); os.makedirs(cache, exist_ok=True)
+    cache = pasta_trechos(pasta, altura, formato); os.makedirs(cache, exist_ok=True)
     usados, ult_fim = [], -1.0
     for b in sorted(pl.get('broll') or [], key=lambda x: int(x['palavra_inicio'])):
         k = int(b['video']) - 1
@@ -331,8 +358,8 @@ def aplicar_broll(base, saida, pl, tokens, dur, arquivos, altura, pasta, hdr, cr
         if dclip < n * vel / FPS: n = int(dclip / vel * FPS) - 1
         if n < 20: continue
         W, H = sondar(arq)[:2]
-        if W / H > 9 / 16: cw, ch = round(H * 9 / 16 / 2) * 2, H
-        else: cw, ch = W, round(W * 16 / 9 / 2) * 2
+        if W / H > prop: cw, ch = round(H * prop / 2) * 2, H
+        else: cw, ch = W, round(W / prop / 2) * 2
         x, y = (W - cw) // 2, max(0, (H - ch) // 2)
         chave = os.path.join(cache, f'broll{amb[k]}_{ini:.2f}_{n}_{vel:g}_{crf}{"n" if nv else "r"}.mp4')
         if not os.path.exists(chave):
@@ -390,7 +417,8 @@ def capa_clip(imagem, saida, OW, OH, dur_s, hdr, crf, params, tags):
     imagem em pé preenche a tela (corta o excesso) com fade de entrada. HDR: SDR->HLG como os textos."""
     from PIL import Image
     im = Image.open(imagem)
-    if im.width / im.height > 2: return _capa_animada(imagem, saida, OW, OH, dur_s, hdr, crf, params, tags)
+    if OW > OH: im = _cartao_na_tela_larga(im, OW, OH)      # horizontal: a arte aparece inteira
+    elif im.width / im.height > 2: return _capa_animada(imagem, saida, OW, OH, dur_s, hdr, crf, params, tags)
     im = im.convert('RGB'); r = max(OW / im.width, OH / im.height)
     im = im.resize((max(OW, round(im.width * r)), max(OH, round(im.height * r))), Image.LANCZOS)
     x0, y0 = (im.width - OW) // 2, (im.height - OH) // 2; im = im.crop((x0, y0, x0 + OW, y0 + OH))
@@ -405,6 +433,13 @@ def capa_clip(imagem, saida, OW, OH, dur_s, hdr, crf, params, tags):
             '-frames:v', str(nq), '-c:v', 'libx265', '-preset', 'veryfast', '-crf', str(crf), '-pix_fmt', 'yuv420p10le', '-x265-params', params, *tags, saida])
     finally:
         if os.path.exists(raw): os.remove(raw)
+
+def _cartao_na_tela_larga(im, OW, OH):
+    """Capa final no vídeo horizontal: arte inteira, centrada, sobre a cor do canto dela (não corta CRM nem redes)."""
+    from PIL import Image
+    im = im.convert('RGBA'); c = im.getpixel((2, 2)); fundo = Image.new('RGBA', (OW, OH), (c[:3] if c[3] > 200 else (7, 39, 64)) + (255,))
+    r = min(OW / im.width, OH / im.height); im = im.resize((round(im.width * r), round(im.height * r)), Image.LANCZOS)
+    fundo.alpha_composite(im, ((OW - im.width) // 2, (OH - im.height) // 2)); return fundo
 
 def _capa_animada(imagem, saida, OW, OH, dur_s, hdr, crf, params, tags):
     import cartao_animado
@@ -422,24 +457,24 @@ def _capa_animada(imagem, saida, OW, OH, dur_s, hdr, crf, params, tags):
     except BrokenPipeError: err = p.stderr.read().decode(); p.wait()
     if p.returncode: raise RuntimeError('cartão animado: ' + err[-200:])
 
-def render_base(pcs, arquivos, saida, altura=854, crf=14, progresso=None, sfx=None, capa=None, rostos=None):
+def render_base(pcs, arquivos, saida, altura=854, crf=14, progresso=None, sfx=None, capa=None, rostos=None, formato=None):
     """Monta o vídeo base (sem textos). Cada peça vira um arquivo; depois junta sem recodificar."""
-    OH = altura; OW = OH * 9 // 16
+    OW, OH = tela(altura, formato); deitado = formato == 'horizontal'; enqs = ENQ_H if deitado else ENQ
     tmp = tempfile.mkdtemp(prefix='base_', dir=os.path.dirname(os.path.abspath(saida)))
-    cache = os.path.join(os.path.dirname(os.path.abspath(saida)), f'_trechos_{altura}')   # trechos já montados (reaproveitados nos ajustes)
+    cache = pasta_trechos(os.path.dirname(os.path.abspath(saida)), altura, formato)   # trechos já montados (reaproveitados nos ajustes)
     os.makedirs(cache, exist_ok=True)
     info = {i: sondar(a) for i, a in enumerate(arquivos)}
     transf = info[0][2]; params, tags = x265(transf)
     jobs, a_in, a_fc = [], [], []
     for n, (ai, fa, fb, quadro) in enumerate(pcs):
-        W, H = info[ai][0], info[ai][1]; q_, _, foco = str(quadro).partition('@'); z, fy = ENQ.get(q_, ENQ['medio'])
+        W, H = info[ai][0], info[ai][1]; q_, _, foco = str(quadro).partition('@'); z, fy = enqs.get(q_, enqs['medio'])
         tin, dur = fa / FPS, (fb - fa) / FPS
         import enquadramento                            # com rostos medidos: zoom que não corta ninguém, respiro em cima, centrado no grupo
         cx = enquadramento.caixas_do_trecho((rostos or {}).get(str(ai)) or [], tin, tin + dur)
         if foco in ('esq', 'dir') and cx:                # close em quem fala: só o rosto daquele lado (quadro 'fechado@esq' / 'medio@dir')
             lado = [c for c in cx if (c[0] + c[2] / 2 < 0.5) == (foco == 'esq')]
             cx = lado or cx
-        cw, ch, x, y = enquadramento.recorte(W, H, z, fy, cx)
+        cw, ch, x, y = enquadramento.recorte(W, H, z, fy, cx, deitado)
         # intermediário: rápido e quase sem perda (a entrega é recodificada depois). NVENC só se a máquina validou (codificadores.py)
         nv = os.environ.get('BORA_INTERMEDIARIO') == 'nvenc'
         chave = os.path.join(cache, f'a{ai}_{fa}_{fb}_{quadro}_{cw}x{ch}+{x}+{y}_{crf}{"n" if nv else "r"}.mp4')

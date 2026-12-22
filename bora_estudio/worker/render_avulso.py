@@ -24,7 +24,7 @@ trans = [f'transcricao_{i:02d}.json' for i in range(1, len(originais) + 1)]
 falta = [f for f in trans + [os.path.basename(a.get('caminho', '')) for a in pl.get('_anexos') or []] if not os.path.exists(os.path.join(pasta, f))]
 if falta: sys.exit('faltam arquivos na pasta: ' + ', '.join(falta))
 w, h = montagem.sondar(originais[0])[:2]; altura = min(max(w, h), 3840); altura -= altura % 2
-cache = os.path.join(pasta, f'_trechos_{altura}')
+cache = montagem.pasta_trechos(pasta, altura, pl.get('_formato'))
 prontos = len(glob.glob(os.path.join(cache, '*r.mp4'))) if os.path.isdir(cache) else 0
 pac = {'projeto_id': os.path.basename(pasta), 'tipo': 'final', 'versao_id': 'avulso', 'n': int(plano.split('_v')[1].split('.')[0]),
        'cliente_id': 'avulso', 'altura': altura, 'nome': arg('--nome', 'Bora_final'),
