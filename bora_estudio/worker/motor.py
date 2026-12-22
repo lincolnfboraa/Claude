@@ -2,7 +2,7 @@
 nova_edicao / ajuste: transcreve os originais, a IA monta o plano no DNA do cliente, ffmpeg monta a prévia 480p (HDR do original),
   os textos entram no padrão aprovado e a prévia vai pro app.
 final: renderiza de novo a partir dos ORIGINAIS na resolução nativa (4K), com e sem legenda + .srt, num .zip (sem compressão)."""
-import glob, json, os, re, shutil, subprocess, time, urllib.request
+import glob, json, os, re, shutil, subprocess, time, urllib.request, zlib
 import insercoes, montagem, textos
 
 TRAB = os.environ.get('BORA_TRABALHO', '/trabalho')
@@ -166,13 +166,13 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
         t0s, t1s = ro.selos[0]; base = montagem.sobrepor_imagem(base, os.path.join(pasta, f'_logo_{altura}.mp4'), logo, t0s + 0.15, t1s, 0.5, *((0.78, 0.26) if fmt == 'horizontal' else (0.635, 0.6)), hdr, crf_i)
     g = pl.get('_gancho') or {}; modelo = g.get('template') or 'ia'
     tit = dict(pl.get('titulo') or {})
-    if g.get('frase'): tit['frase'] = g['frase']; tit['pergunta'] = g['frase'] if modelo in ('premium', 'ia') else tit.get('pergunta', '')
+    if g.get('frase'): tit['frase'] = g['frase']; tit['pergunta'] = g['frase'] if modelo in ('premium', 'ia', *textos.TITULOS_COMPOSTOS) else tit.get('pergunta', '')
     mostrar = modelo != 'nenhum' and (pl.get('usar_titulo') or (modelo != 'ia' and (g.get('frase') or tit.get('tema'))))
     if mostrar and (tit.get('tema') or tit.get('frase') or tit.get('pergunta')):
         s0 = pl['segmentos'][0]; fim1 = [t['e'] for t in tokens if int(s0['palavra_inicio']) <= t['i'] <= int(s0['palavra_fim'])]
         seg1 = max(fim1) if fim1 else 3.0
         ini = max(0.0, min(t['s'] for t in tokens) - 0.1) if montagem.cenas_do(s0)[0] and tokens else 0.0      # abriu com cena sem fala: o título espera a fala, pra não tampar a cena
-        ro.titulo(tit, min(max(seg1 - ini + 1.0, 3.0), 5.5), 'premium' if modelo == 'ia' else modelo, cores.get('caixa'), t0=ini)
+        ro.titulo(tit, min(max(seg1 - ini + 1.0, 3.0), 5.5), (pl.get('_titulo_modelo') or 'premium') if modelo == 'ia' else modelo, cores.get('caixa'), t0=ini)
     ro.gravar(saida_base)
     return base, hdr, dur + (CAPA_FINAL_S if capa else 0), tokens_orig
 
@@ -275,6 +275,7 @@ def preparar(p, etapa, sb, correcao=None):
         elif anterior and not correcao and (meta.get('so_formato') or {}).get('para') == n:      # só trocar o formato (ou renderizar de novo com o motor novo): mesma edição, sem chamar a IA
             pl = json.loads(json.dumps(anterior)); pl['nao_feito'] = ''
             copiar_roteiro(pasta, n, pl, (meta.get('so_formato') or {}).get('cenas'))
+            if (meta.get('so_formato') or {}).get('textos'): textos.aplicar_estilo(pl, meta['so_formato']['textos'], zlib.crc32(str(pid).encode()))
             pl['resumo'] = (meta.get('so_formato') or {}).get('resumo') or f"Mesma edição da v{n - 1}, agora em {'horizontal (16:9)' if meta.get('formato') == 'horizontal' else 'vertical (9:16)'}."
         else:
             import plano as plano_ia                   # só o VPS precisa da IA; o render externo não
@@ -283,7 +284,7 @@ def preparar(p, etapa, sb, correcao=None):
             pedido_gancho = ''
             if tpl == 'nenhum': pedido_gancho = 'Gancho definido pelo editor: SEM título no gancho (usar_titulo = false).'
             else:
-                if tpl in ('premium', 'caixa', 'impacto'): pedido_gancho = f'Gancho definido pelo editor: título no template {tpl} (o motor desenha).'
+                if tpl in ('premium', 'caixa', 'impacto', 'manuscrito', 'cascata'): pedido_gancho = f'Gancho definido pelo editor: título no template {tpl} (o motor desenha).'
                 if exata: pedido_gancho += f' Texto do título EXATO, não altere: "{exata}". Preencha titulo.tema com a palavra-chave dessa frase e escolha a fala de abertura que combina com ela.'
                 if ideia: pedido_gancho += (f' Ideia do editor para o gancho (inspiração, NÃO é o texto final do título): "{ideia}". Crie um título curto (até 8 palavras), natural e no tom do cliente a partir dela;'
                                             ' se ela citar uma fala do vídeo, abra com essa fala.')
@@ -331,6 +332,9 @@ def preparar(p, etapa, sb, correcao=None):
                 pl = plano_ia.gerar(pal, nomes, cliente, dna, regras, '\n'.join(x for x in (meta.get('briefing', ''), pedido_gancho, pedido_sens.strip()) if x), anterior, feedbacks, anexos_ia, papeis, brolls, exigidos=exigidos, falas=falas)
         pl['_marcas'] = onde_entraram({**pl, '_broll_arquivos': [b['ai'] for b in brolls]}, meta, nomes, pal, arqs, pasta)
         pl['_anexos'] = [a for a in (meta.get('anexos') or []) if a not in casados]; pl['_exigidos'] = [nomes[i] for i in sorted(exigidos)]; pl['_exigidos_i'] = sorted(exigidos)
+        if not os.path.exists(pronto) and '_titulo_modelo' not in pl:      # plano novo ganha as composições variadas; ajuste segue o estilo da versão anterior (projeto antigo continua no antigo até o editor trocar)
+            if (anterior or {}).get('_titulo_modelo'): pl['_titulo_modelo'] = anterior['_titulo_modelo']
+            elif not anterior: textos.aplicar_estilo(pl, meta.get('textos'), zlib.crc32(str(pid).encode()))
         pl['_gancho'] = {**(meta.get('gancho') or {}), 'frase': gancho_texto((meta.get('gancho') or {}).get('frase'))[0]}   # template e título EXATO (observação do editor não vira título)
         pl['correcoes'] = [c for c in pl.get('correcoes') or [] if grafia.get(int(c['palavra']) if str(c.get('palavra', '')).isdigit() else -1) != n]      # a palavra do editor manda sobre a grafia da IA
         pl['_broll_arquivos'] = [b['ai'] for b in brolls]

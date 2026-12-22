@@ -1,0 +1,45 @@
+"""Destaques e títulos compostos: cabem na tela, ficam acima da zona morta do Reels, não repetem estilo em seguida e a versão antiga não muda sozinha."""
+import re, os, tempfile, subprocess, numpy as np
+import textos
+L = lambda *x: [{'texto': a, 'papel': b} for a, b in x]
+D = tempfile.mkdtemp()
+def roteiro(linhas, fmt='vertical'):
+    ws = ' '.join(x['texto'] for x in linhas).split()
+    return textos.Roteiro([{'tok': w, 's': 1 + .3 * i, 'e': 1.25 + .3 * i, 'i': i} for i, w in enumerate(ws)], 6, '#FFFFFF', '#8FB0D8', fmt), len(ws)
+def tinta_na_tela(r, t, W, H):
+    r.gravar(D + '/x')
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'color=0x606060:s={W // 4 * 2}x{H // 2}:r=30:d={t + .1}', '-vf', f'subtitles={D}/x.ass:fontsdir=fonts', '-ss', str(t), '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], capture_output=True).stdout
+    im = np.frombuffer(raw, np.uint8).reshape(H // 2, W // 4 * 2) > 140; y, x = np.where(im.any(1))[0] * 2, np.where(im.any(0))[0] * 2
+    return x[0], x[-1], y[0], y[-1]
+casos = [('cascata', L(('esse', 'pequena'), ('inchaço', 'grande'), ('depois da praia', 'pequena'))), ('empilhado', L(('a culpa não é da', 'pequena'), ('água de coco', 'grande'))),
+         ('manuscrito', L(('o sal do', 'pequena'), ('hipertensão', 'grande'))), ('foco', L(('beba mais', 'pequena'), ('água', 'grande'))), ('cascata', L(('otorrinolaringol', 'grande'), ('todo santo dia', 'pequena')))]
+for fmt, (W, H, chao) in {'vertical': (1080, 1920, 1470), 'horizontal': (2134, 1200, 1170)}.items():
+    for est, ls in casos:
+        r, n = roteiro(ls, fmt); r.destaque({'estilo': est, 'palavra_inicio': 0, 'palavra_fim': n - 1, 'linhas': ls})
+        x0, x1, y0, y1 = tinta_na_tela(r, 3.0, W, H)
+        assert 60 <= x0 and x1 <= W - 60 and y1 <= chao and y0 > H * 0.3, (fmt, est, x0, x1, y0, y1)
+print('ok composições dentro da área segura')
+r, n = roteiro(casos[0][1]); r.destaque({'estilo': 'cascata', 'palavra_inicio': 0, 'palavra_fim': n - 1, 'linhas': casos[0][1]})
+ini = {}
+for e in r.ev:
+    if e.startswith('Dialogue: 0'): continue
+    c = e.split(',', 9); t = re.sub(r'\{[^}]*\}', '', c[9]); ini.setdefault(t, c[1])
+assert ini['esse'] < ini['inchaço'] < ini['depois da praia'], ini            # cada parte entra quando é falada
+print('ok entra junto com a fala')
+for m in textos.TITULOS_COMPOSTOS:
+    for ti in ({'rotulo': 'SAÚDE NA PRAIA', 'tema': 'Inchaço', 'pergunta': 'A culpa é da água de coco?'}, {'rotulo': '', 'tema': 'Rim e coração', 'pergunta': 'Você sabia que um cuida do outro todos os dias?'}, {'rotulo': 'DICA', 'tema': 'Pressão', 'pergunta': ''}):
+        r = textos.Roteiro([], 6); r.titulo(ti, 4.0, m); x0, x1, y0, y1 = tinta_na_tela(r, 2.5, 1080, 1920); assert 60 <= x0 and x1 <= 1020 and 700 < y0 and y1 < 1470, (m, ti, x0, x1, y0, y1)
+r = textos.Roteiro([], 9); r.titulo({'rotulo': 'A', 'tema': 'Inchaço', 'pergunta': 'B?'}, 3.0, 'manuscrito', t0=3.9); assert min(e.split(',')[1] for e in r.ev) >= '0:00:03.8' and max(e.split(',')[2] for e in r.ev) <= '0:00:06.95'
+r = textos.Roteiro([], 6); r.titulo({'rotulo': 'A', 'tema': '', 'pergunta': 'B?'}, 3.0, 'cascata')                    # sem tema não quebra
+print('ok títulos')
+mk = lambda i, e, ls: {'estilo': e, 'palavra_inicio': i, 'palavra_fim': i + 2, 'linhas': ls}
+ds = [mk(0, 'pop', casos[0][1]), mk(10, 'serifa', casos[1][1]), mk(20, 'lettering', casos[2][1]), mk(30, 'palavra_solta', L(('coração', 'grande'))), mk(40, 'palavra_solta', L(('rim', 'grande'))), mk(50, 'preco', L(('De 10', 'pequena'), ('por 5', 'grande')))]
+for s in range(6):
+    v = [d['estilo'] for d in textos.variar(ds, 'variado', s)]
+    assert v == [d['estilo'] for d in textos.variar(ds, 'variado', s)] and v[-1] == 'preco' and len(set(v[:3])) == 3 and all(a != b for a, b in zip(v, v[1:])), v
+    assert all(textos.serve(d['estilo'], d) for d in textos.variar(ds, 'variado', s) if d['estilo'] in textos.COMPOSTOS)
+assert [d['estilo'] for d in textos.variar(ds, 'classico')] == [d['estilo'] for d in ds]
+assert not set(d['estilo'] for d in textos.variar(textos.variar(ds), 'classico')) & set(textos.COMPOSTOS)
+longo = [mk(0, 'serifa', L(('uma frase de apoio comprida demais mesmo', 'pequena'), ('paralelepípedos gigantes', 'grande')))]; assert textos.variar(longo)[0]['estilo'] == 'serifa'      # não cabe: fica no antigo
+p = textos.aplicar_estilo({'destaques': ds}, 'manuscrito'); assert p['_titulo_modelo'] == 'manuscrito' and textos.aplicar_estilo({'destaques': ds}, 'classico')['_titulo_modelo'] == 'premium'
+print('ok variação')

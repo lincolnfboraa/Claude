@@ -209,7 +209,7 @@ textarea::placeholder{color:var(--faint)}
 .bplay{width:38px;height:38px;border-radius:50%;background:var(--cell2,rgba(255,255,255,.08));display:flex;align-items:center;justify-content:center;flex:none}
 .bpick{font-size:11px;padding:6px 9px;border-radius:12px;background:var(--cell2,rgba(255,255,255,.08));color:var(--sub)}.bpick.on{background:var(--l,#FF5E16);color:#fff}
 .bfonte img{width:100%;border-radius:12px;margin-top:8px}
-.tpls{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:8px 0 6px}
+.tpls{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0 6px}
 .tpl{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;color:var(--sub)}
 .tpl .mini{width:100%;aspect-ratio:9/16;border-radius:10px;background:linear-gradient(170deg,#3a4c62,#141e2b);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow:hidden;box-shadow:inset 0 0 0 1.5px rgba(242,234,223,.15);padding:4px;text-align:center;line-height:1.05}
 .tpl.on .mini{box-shadow:inset 0 0 0 2.5px var(--acc,#E8794A)}.tpl.on{color:var(--txt,#F2EADF)}
@@ -490,7 +490,7 @@ const V={
   ${v.st==='run'||semFinal?`<div class="produzindo">${anel(pct(v),64)}<span class="tx"><b>${esc(fase(v))}</b><small>${/^Erro/.test(fase(v))?'O editor não vai repetir sozinho':pct(v)!=null?(esc(detalhe(v))||'O app atualiza sozinho'):'Aguardando a vez na fila do editor'}</small></span></div>${/^Erro/.test(fase(v))?`<button class="pill full" style="margin-top:12px" data-tentar="${v.id}">${SV(I.refaz)}Tentar de novo</button>`:''}`:''}
   ${v.st==='wait'?`<h3 class="rot">Seu parecer</h3><div class="parecer">
     <button class="opc ok ${p==='ok'?'sel':''}" data-parecer="${id}:ok">${SV(I.ok)}Aprovado</button><button class="opc ${p==='ajuste'?'sel':''}" data-parecer="${id}:ajuste">${SV(I.refaz)}Precisa de ajustes</button></div>
-   ${p==='ajuste'?blocoCena(id,m,a.n):''}
+   ${p==='ajuste'?blocoCena(id,m,a.n)+blocoTextos(id):''}
    ${p==='ajuste'?`<button class="ln" data-trocafmt="${id}:${m.formato==='horizontal'?'vertical':'horizontal'}" style="padding:16px 2px;width:100%">${SV(I.refaz)}<span class="tx"><b>Refazer em ${m.formato==='horizontal'?'vertical 9:16':'horizontal 16:9'}</b><small>Mesma edição, só muda o formato. Se quiser outros ajustes, peça depois, na versão nova.</small></span><span class="seta">›</span></button>`:''}
    ${p==='ok'?blocoQ4k():''}
    ${p==='ajuste'&&m['timeline_v'+a.n]?blocoTimeline(id,m['timeline_v'+a.n]):''}
@@ -521,8 +521,10 @@ const V={
   ${v.st==='wait'?`<div class="rodape"><button class="pill pri full" data-retorno="${id}" ${p?'':'disabled style="opacity:.45"'}>${p==='ok'?'Aprovar e gerar 4K':p==='ajuste'?'Enviar ajuste':'Enviar retorno'}${SV(I.seta)}</button></div>`:''}`}
 };
 const GANCHOS=['Você sabia que ...?','Pare de ... agora','3 sinais de que ...','O erro que quase todo mundo comete com ...','Ninguém te conta isso sobre ...','Se você sente ..., assista até o fim','Isso pode estar prejudicando o seu ...','Antes de ..., veja isso'];
-const TPLS=[['ia','A IA escolhe'],['premium','Premium'],['caixa','Caixa'],['impacto','Impacto'],['nenhum','Sem título']];
+const TPLS=[['ia','A IA escolhe'],['manuscrito','Manuscrito'],['cascata','Cascata'],['premium','Premium'],['caixa','Caixa'],['impacto','Impacto'],['nenhum','Sem título']];
 function miniTpl(t){const L=S.cores.leg,D=S.cores.dest,C=S.cores.caixa||'#1E2A47';
+ if(t==='manuscrito')return `<i style="font:italic 400 9px 'Snell Roundhand','Segoe Script',cursive;color:${L};margin-bottom:-4px;position:relative">rótulo</i><b style="font:800 14px Inter,Arial,sans-serif;letter-spacing:-1px;color:${D}">Tema</b><span style="font-size:6px;color:${L}">pergunta?</span>`;
+ if(t==='cascata')return `<b style="font:800 7px Inter,Arial,sans-serif;color:${L};align-self:flex-start;margin:0 0 -3px 6px">rótulo</b><span style="font:400 15px 'DM Serif Display',Georgia,serif;color:${D}">Tema</span><span style="font-size:6px;color:${L}">pergunta?</span>`;
  if(t==='premium')return `<span style="font-size:5px;letter-spacing:1.5px;color:${D}">RÓTULO</span><i style="font:italic 900 12px Georgia,serif;color:${D}">Tema</i><span style="font-size:6px;color:${L}">pergunta?</span>`;
  if(t==='caixa')return `<span style="background:${C};color:${L};font-weight:700;font-size:7px;padding:3px 4px">FRASE DO<br>GANCHO</span><span style="font-size:4.5px;color:${D};letter-spacing:1px">RÓTULO</span>`;
  if(t==='impacto')return `<b style="font-size:9px;color:${L};font-weight:900">FRASE</b><b style="font-size:9px;color:${D};font-weight:900">FORTE</b>`;
@@ -546,6 +548,16 @@ async function pedirCena(id,s){const v=vid(id),a=vatual(v),t=s?`Mostrar ${s} s d
  const {data,error}=await sb.from('projetos').select('original_meta').eq('id',id).single();if(error)throw error;
  const m=data.original_meta||{},k='roteiro_v'+a.n;m.so_formato={para:a.n+1,cenas:[{parte:0,antes_s:s,depois_s:0}],resumo:s?`Mesma edição da v${a.n}, agora abrindo ${s} s antes da primeira fala.`:`Mesma edição da v${a.n}, sem a cena antes da primeira fala.`};
  if(m[k]&&(m[k].partes||[]).length)m['roteiro_v'+(a.n+1)]={...m[k],partes:m[k].partes.map((p,i)=>i?p:{...p,cena_antes_s:s,cena_depois_s:0})};
+ await q(sb.from('projetos').update({original_meta:m}).eq('id',id));
+ await q(sb.from('versoes').update({feedback:t+', mantendo a mesma edição.',status:'ajuste',sugerir_dna:false}).eq('id',a.id));
+ await q(sb.from('versoes').insert({projeto_id:id,numero:a.n+1,status:'editando',resumo:t}));
+ await q(sb.from('projetos').update({status:'editando'}).eq('id',id));delete S.parecer[id];await recarregar();toast('A v'+(a.n+1)+' entrou na fila')}
+const ESTTXT=[['variado','Variado'],['cascata','Cascata'],['empilhado','Empilhado'],['manuscrito','Manuscrito'],['foco','Foco'],['classico','Clássico']];
+function blocoTextos(id){return `<div class="ln" style="display:block;padding:14px 2px"><span class="tx"><b>Estilo dos destaques e do título</b><small style="white-space:normal">Variado mistura os quatro estilos no mesmo vídeo. Refaz só os textos, sem gastar IA.</small></span><div class="chips" style="margin-top:8px">${ESTTXT.map(([k,n])=>`<button class="chip" data-esttxt="${id}:${k}">${n}</button>`).join('')}</div></div>`}
+async function pedirTextos(id,e){const v=vid(id),a=vatual(v),nome=(ESTTXT.find(x=>x[0]===e)||[])[1],t='Trocar o estilo dos destaques e do título: '+nome;
+ const {data,error}=await sb.from('projetos').select('original_meta').eq('id',id).single();if(error)throw error;
+ const m=data.original_meta||{},k='roteiro_v'+a.n;m.textos=e;m.so_formato={para:a.n+1,textos:e,resumo:`Mesma edição da v${a.n}, com os destaques e o título no estilo ${nome.toLowerCase()}.`};
+ if(m[k]&&(m[k].partes||[]).length)m['roteiro_v'+(a.n+1)]=m[k];
  await q(sb.from('projetos').update({original_meta:m}).eq('id',id));
  await q(sb.from('versoes').update({feedback:t+', mantendo a mesma edição.',status:'ajuste',sugerir_dna:false}).eq('id',a.id));
  await q(sb.from('versoes').insert({projeto_id:id,numero:a.n+1,status:'editando',resumo:t}));
@@ -847,6 +859,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if
    const r=await fetch(`${EDITOR}/projeto/${d.descartar}/descartar`,{method:'POST',headers:{Authorization:'Bearer '+tok}});const j=await r.json();if(!r.ok)throw new Error(j.erro||'o servidor recusou');
    S.stack=[{v:S.tab}];await recarregar();toast('Vídeo descartado')}catch(e){toast('Não consegui descartar: '+e.message)}})()}
  else if(d.fmt){const ms=$('#modoseg');if(ms)S.modo.segundos=+ms.value;S.formato=d.fmt;reRender()}
+ else if(d.esttxt){const [i,e]=d.esttxt.split(':');b.disabled=true;pedirTextos(i,e).catch(x=>{b.disabled=false;toast('Não enviou: '+x.message)})}
  else if(d.cena){const [i,s]=d.cena.split(':');b.disabled=true;pedirCena(i,+s).catch(e=>{b.disabled=false;toast('Não enviou: '+e.message)})}
  else if(d.trocafmt){const [i,f]=d.trocafmt.split(':');b.disabled=true;trocarFormato(i,f).catch(e=>{b.disabled=false;toast('Não enviou: '+e.message)})}
  else if(d.modo){const ms=$('#modoseg');if(ms)S.modo.segundos=+ms.value;S.modo={tipo:d.modo,segundos:S.modo.segundos};reRender()}
