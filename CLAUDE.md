@@ -94,3 +94,4 @@ Siga sempre o padrão aprovado em `fabiola_reels_energeticos/PADRAO_PRODUCAO.md`
 - **Palavra solta do Whisper** (`montagem.realinhar_soltas`): 1ª palavra marcada segundos antes da frase, num ponto sem voz, volta pra perto dela (o vídeo abria com a pessoa se posicionando).
 - **Sombra dos textos (combinado com o editor, medida no Captions):** nuvem preta difusa, solta da letra, UMA por linha (`textos.sombra_solta`, camada 0; `BORA_SOMBRA_DY/BLUR/OP/CAMADAS`). Vale pra destaques e legenda.
   Nunca sombra por letra (no lettering uma manchava a vizinha). O título do gancho ainda usa a sombra antiga (`SOMBRA`). O cabeçalho do ASS precisa de `LayoutResX/Y`: sem ele o `\blur` é contado em pixels do vídeo e a prévia sai diferente do 4K. Teste: `teste_sombra.py`.
+- **Animação dos destaques:** simples, no lugar (fade + foco, `textos.SUAVE`). O editor reprovou a subida letra a letra, que tremia. Só o estilo `pop` tem salto.

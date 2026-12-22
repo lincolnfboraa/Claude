@@ -1,8 +1,8 @@
 """Textos do vídeo (ASS 1080x1920 + SRT), no padrão aprovado na Fabiola:
 legenda minimal branca sem pontos, título T1b (rótulo + tema em serifa itálica + pergunta, mesma largura),
-frases de destaque empilhadas (Poppins pop, serifa itálica, lettering letra a letra) e palavra solta.
+frases de destaque empilhadas (Poppins pop, serifa itálica, lettering na sans pesada) e palavra solta.
 Entrada: tokens já no tempo do vídeo montado [{'tok','s','e','i'}] (i = índice da palavra no plano) e o plano da IA."""
-import os, random
+import os
 from PIL import ImageFont
 
 FD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
@@ -38,6 +38,7 @@ SOMBRA = '\\bord3\\3c&H000000&\\3a&H9A&\\blur7\\shad6\\4c&H000000&\\4a&H48&'
 # Uma sombra só por linha: antes cada letra do lettering tinha a dela, e uma manchava a vizinha.
 SOLTA = {'dy': float(os.environ.get('BORA_SOMBRA_DY', '-0.05')), 'blur': float(os.environ.get('BORA_SOMBRA_BLUR', '0.24')),
          'op': float(os.environ.get('BORA_SOMBRA_OP', '0.72')), 'camadas': int(os.environ.get('BORA_SOMBRA_CAMADAS', '3'))}
+SUAVE, SUAVE_SAI = 320, 200   # ms de entrada e de saída dos destaques suaves (só o estilo 'pop' tem salto)
 SH_LEG = '\\bord1\\3a&HFF&\\shad3\\4c&H000000&\\4a&H70&\\blur4'
 Y_LEG = 1920 - 345            # linha de base da legenda (zona segura do Reels)
 FUNDO_DESTAQUE = 1390         # base dos destaques: o corpo da letra e a sombra ficam acima da zona morta de baixo do Reels (y 1470); era 1478, descia até 1533
@@ -100,7 +101,9 @@ class Roteiro:
     def linha(self, t0, t1, txt, fonte, fs, cor, x, base_y, alinh='l', sp=0, entrada='slide'):
         w = largura(txt, fonte, fs, sp); topo = base_y - FONTES[fonte][3] * fs
         fn = {'Poppins Bold': '\\fnPoppins\\b1', 'Inter Bold': '\\fnInter\\b1'}.get(fonte, f'\\fn{fonte}\\b0')
-        self.sombra_solta(t0, t1, txt, fn, fs, sp, {'l': 7, 'r': 9, 'c': 8}[alinh], x, topo)
+        self.sombra_solta(t0, t1, txt, fn, fs, sp, {'l': 7, 'r': 9, 'c': 8}[alinh], x, topo, entra=SUAVE if entrada == 'suave' else 180, sai=SUAVE_SAI if entrada == 'suave' else 140)
+        if entrada == 'suave':                         # aparece no lugar: fade e um foco que se ajusta. Nada se move, então nada treme
+            self.dlg(3, t0, t1, 'K', f"{{\\an{ {'l': 7, 'r': 9, 'c': 8}[alinh]}\\pos({x:.0f},{topo:.0f})\\fad({SUAVE},{SUAVE_SAI}){fn}\\fs{fs}\\fsp{sp}\\c{cor}\\bord0\\shad0\\blur{fs * 0.04:.1f}\\t(0,{SUAVE},\\blur0)}}{txt}"); return
         if entrada == 'pop':
             cx = {'l': x + w / 2, 'r': x - w / 2, 'c': x}[alinh]; cy = topo + fs / 2
             anim = f"\\an5\\pos({cx:.0f},{cy:.0f})\\fscx72\\fscy72\\t(0,150,\\fscx106\\fscy106)\\t(150,240,\\fscx100\\fscy100)"
@@ -108,24 +111,6 @@ class Roteiro:
             an = {'l': 7, 'r': 9, 'c': 8}[alinh]
             anim = f"\\an{an}\\move({x:.0f},{topo + 24:.0f},{x:.0f},{topo:.0f},0,180)"
         self.dlg(3, t0, t1, 'K', f"{{{anim}\\fad(110,140){fn}\\fs{fs}\\fsp{sp}\\c{cor}\\bord0\\shad0}}{txt}")
-
-    def linha_letras(self, t0, t1, txt, fonte, fs, cor, x, base_y, alinh='l', sp=0, dur=0.55):
-        """Lettering letra a letra (sobe com atraso aleatório, ease-out, desfoque que some), quadro a quadro."""
-        rnd = random.Random(7 + len(txt)); w = largura(txt, fonte, fs, sp)
-        esq = {'l': x, 'r': x - w, 'c': x - w / 2}[alinh]; topo = base_y - FONTES[fonte][3] * fs
-        fn = {'Poppins Bold': '\\fnPoppins\\b1', 'Inter Bold': '\\fnInter\\b1'}.get(fonte, f'\\fn{fonte}\\b0')
-        tag = f"{fn}\\fs{fs}\\fsp{sp}\\c{cor}"
-        self.sombra_solta(t0, t1, txt, fn, fs, sp, 7, esq, topo, entra=int(dur * 1000))     # a nuvem da frase inteira aparece junto com as letras
-        Q = 1 / 30
-        for i, ch in enumerate(txt):
-            if ch == ' ': continue
-            cx = esq + (largura(txt[:i] + 'x', fonte, fs, sp) - largura('x', fonte, fs, 0) if i else 0)
-            atraso = rnd.uniform(0, 0.16); dy = fs * (0.22 + rnd.uniform(0, 0.38)); n = int(dur / Q)
-            for f in range(n):
-                p = 1 - (1 - (f + 1) / n) ** 3; a = int(max(0, 1 - p * 1.8) * 255); y = topo + dy * (1 - p); ta = t0 + atraso + f * Q
-                self.dlg(4, ta, ta + Q + 0.001, 'K', f"{{\\an7\\pos({cx:.1f},{y:.1f}){tag}\\bord0\\shad0\\blur{(1 - p) * 4:.1f}\\1a&H{a:02X}&}}{ch}")
-            tf = t0 + atraso + n * Q
-            self.dlg(4, tf, t1, 'K', f"{{\\an7\\pos({cx:.1f},{topo:.1f})\\fad(0,140){tag}\\bord0\\shad0}}{ch}")
 
     def destaque(self, d):
         """d (do plano): estilo pop|serifa|lettering|palavra_solta, palavra_inicio/fim (fala coberta), linhas [{texto, papel}]."""
@@ -163,8 +148,7 @@ class Roteiro:
         ref = max(L, key=lambda x: x['w']); esq, dir_ = self.cx - ref['w'] / 2, self.cx + ref['w'] / 2
         for x in L:
             px = {'l': esq + 8, 'r': dir_ - 6, 'c': self.cx}[x['alinh']]
-            if est == 'lettering': self.linha_letras(x['tc'], t1, x['txt'], x['f'], x['fs'], x['cor'], px, x['base'] + desloc, x['alinh'], x['sp'])
-            else: self.linha(x['tc'], t1, x['txt'], x['f'], x['fs'], x['cor'], px, x['base'] + desloc, x['alinh'], x['sp'], 'pop' if x['grande'] else 'slide')
+            self.linha(x['tc'], t1, x['txt'], x['f'], x['fs'], x['cor'], px, x['base'] + desloc, x['alinh'], x['sp'], 'pop' if est == 'pop' and x['grande'] else 'suave')
 
     def preco(self, d, cobre, t0, t1):
         """Oferta: 'De R$X' branco que leva um risco vermelho animado e, na hora do 'por', o preço novo num selo branco com barra na cor de destaque
