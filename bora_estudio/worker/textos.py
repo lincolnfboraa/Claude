@@ -71,7 +71,8 @@ class Roteiro:
         self.desfoque = []; self.selos = []                             # janelas (t0, t1) em que o vídeo atrás fica escuro e desfocado (selo de oferta)
         self.t_destaques = []                          # quando cada destaque entra (usado pelos efeitos sonoros)
 
-    def dlg(self, layer, t0, t1, st, txt): self.ev.append(f"Dialogue: {layer},{ts_ass(t0)},{ts_ass(t1)},{st},,0,0,0,,{txt}")
+    _desloca = 0.0                                     # o título inteiro entra mais tarde quando o vídeo abre com uma cena sem fala
+    def dlg(self, layer, t0, t1, st, txt): self.ev.append(f"Dialogue: {layer},{ts_ass(t0 + self._desloca)},{ts_ass(t1 + self._desloca)},{st},,0,0,0,,{txt}")
 
     def _blocos(self):
         """Legenda de 2 a 4 palavras (até ~22 letras), quebrando em pontuação e pausas."""
@@ -234,8 +235,13 @@ class Roteiro:
                 alvo *= 1.04
         return None
 
-    def titulo(self, tit, t1, modelo='premium', cor_caixa=None):
-        """Título do gancho no template escolhido: premium (T1b), caixa (frase num retângulo sólido) ou impacto (frase grande)."""
+    def titulo(self, tit, t1, modelo='premium', cor_caixa=None, t0=0.0):
+        """Título do gancho no template escolhido: premium (T1b), caixa (frase num retângulo sólido) ou impacto (frase grande). t0: segundo em que ele entra (t1 conta a partir dele)."""
+        self._desloca = t0
+        try: return self._titulo(tit, t1, modelo, cor_caixa)
+        finally: self._desloca = 0.0
+
+    def _titulo(self, tit, t1, modelo, cor_caixa):
         if modelo == 'caixa': return self._titulo_caixa(tit, t1, cor_caixa)
         if modelo == 'impacto': return self._titulo_impacto(tit, t1)
         return self._titulo_premium(tit, t1)

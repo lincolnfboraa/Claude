@@ -219,6 +219,14 @@ def realinhar_soltas(pw, env, hop=0.02):
         w['s'], w['e'] = round(novo, 3), round(prox['s'] - 0.02, 3)
     return out
 
+CENA_MAX_S = 12.0
+def cenas_do(x):
+    """Segundos de cena SEM fala que entram antes e depois das palavras de um segmento (ou parte do roteiro)."""
+    def n(k):
+        try: return min(CENA_MAX_S, max(0.0, float(x.get(k) or 0)))
+        except (TypeError, ValueError): return 0.0
+    return n('cena_antes_s'), n('cena_depois_s')
+
 def pecas(plano, arquivos, palavras, pasta):
     """Plano -> peças [(arquivo_idx, frame_ini, frame_fim, quadro)] e palavras no tempo do vídeo montado."""
     G = indice_global(palavras); out, tokens, t_out, envs, certas, onde = [], [], 0.0, {}, {}, []
@@ -230,8 +238,15 @@ def pecas(plano, arquivos, palavras, pasta):
         if ai not in envs: envs[ai] = envelope(wav16(arquivos[ai], os.path.join(pasta, f'audio_{ai + 1:02d}.wav'))); certas[ai] = realinhar_soltas(palavras[ai], envs[ai])
         pw = certas[ai]
         a = borda_inicio(envs[ai], pw[k0]['s']); b = borda_fim(envs[ai], pw[k1]['e'])
-        achadas = set()
-        for x, y in tirar_pausas(a, b, envs[ai], pw[k0:k1 + 1]):
+        achadas = set(); mantidos = tirar_pausas(a, b, envs[ai], pw[k0:k1 + 1]); antes, depois = cenas_do(sg)
+        if mantidos and antes:                               # cena SEM fala antes da primeira palavra (ex.: a troca da cerveja): entra inteira, sem passar pelo corte de pausas
+            piso = pw[k0 - 1]['e'] + 0.1 if k0 else 0.0      # nunca traz de volta a fala anterior
+            mantidos[0] = (min(mantidos[0][0], max(piso, pw[k0]['s'] - antes, 0.0)), mantidos[0][1])
+        if mantidos and depois:                              # e depois da última (uma reação, um gesto)
+            teto = pw[k1 + 1]['s'] - 0.1 if k1 + 1 < len(pw) else len(envs[ai]) * 0.02
+            mantidos[-1] = (mantidos[-1][0], max(mantidos[-1][1], min(teto, pw[k1]['e'] + depois)))
+        quadro = 'total' if antes or depois else sg.get('quadro', 'medio')      # cena com objeto na mão: quadro inteiro, sem zoom
+        for x, y in mantidos:
             fa, fb = round(x * FPS), round(y * FPS)
             for pai, pfa, pfb, _q in out:                    # a folga das bordas nunca repete som já usado ('vvocê'): corta na emenda
                 if pai == ai and pfa <= fa < pfb: fa = pfb
@@ -243,7 +258,7 @@ def pecas(plano, arquivos, palavras, pasta):
                 if x - 0.02 <= w['s'] < y:
                     g = g0 + (k - k0); achadas.add(k)
                     tokens.append({'tok': corr.get(g, w['w']), 's': round(t_out + w['s'] - x, 3), 'e': round(t_out + min(w['e'], y) - x, 3), 'i': g})
-            out.append((ai, fa, fb, sg.get('quadro', 'medio')))
+            out.append((ai, fa, fb, quadro))
             onde.append((t_out, ai, x, y)); t_out += (fb - fa) / FPS
         # palavra da emenda: o som dela ficou no fim da peça anterior (ou começou um tiquinho antes desta) e a legenda a perdia ('dos temas [que] vocês')
         for k in range(k0, k1 + 1):

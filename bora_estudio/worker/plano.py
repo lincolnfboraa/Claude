@@ -64,6 +64,7 @@ Como planejar
 - Antes de responder, releia o roteiro na ordem dos segmentos, como será ouvido: sem repetição, sem salto de assunto, com o contexto antes da evidência.
 - Observações do editor sobre o gancho NÃO são o texto do título: use como inspiração (crie um título curto e natural), a menos que venham marcadas como texto EXATO.
 - Os templates de título (premium, caixa, impacto, sem título) são desenhados pelo motor: nunca diga que um deles não está disponível.
+- Cena sem fala (a pessoa troca um objeto, reage, mostra algo antes de falar): o motor mantém, colada antes ou depois de uma fala. Quem decide os segundos é o roteiro; não liste em nao_feito nem invente campo pra isso.
 - Cada segmento termina numa palavra completa e fecha o pensamento; nunca corte no meio de uma frase.
 - Preço 'de X por Y': destaque estilo 'preco' com duas linhas: 'De R$X' (pequena, sai riscada em vermelho) e 'por R$Y' (grande, na cor de destaque); use em TODA oferta do vídeo, pra manter o padrão.
 - Selo de campanha ('selo'): quando a fala anuncia a campanha (ex.: Black Friday), um selo no meio da tela com o fundo escurecido e desfocado: linhas curtas ('BLACK' pequena, 'FRIDAY' grande, 'até 50%' pequena). No máximo 1 por vídeo, longe dos preços.

@@ -24,6 +24,7 @@ Regras:
 - Tempos em segundos DESTE take, com 1 casa decimal. Trechos de 3 a 12 s, cobrindo o take todo, sem sobreposição.
 - quem_fala: só diga uma pessoa quando vir a boca se mexendo junto com a voz. Na dúvida, "varios" ou "ninguem". Não chute pelo conteúdo da fala.
 - imagem: quem aparece, enquadramento (aberto, médio, fechado), movimento de câmera, gente entrando ou saindo, produto sendo mostrado ou trocado.
+- Quando ninguém fala mas acontece algo (troca de objeto na mão, gesto, reação, produto mostrado), faça um trecho só dessa ação, com o segundo em que ela começa e termina, e quem_fala "ninguem".
 - problema (vazio se não houver): pessoa cortada pela borda, olhar fora da câmera, gesto fora do quadro, tremor, gente atravessando, boca fechada com voz de outro.
 - Se for um take de ambiente (sem fala), descreva a progressão da cena e o que cada trecho mostra, para servir de B-roll."""
 

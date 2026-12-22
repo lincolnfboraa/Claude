@@ -18,6 +18,8 @@ def verificar(arq, pl, tokens, dur, altura, hdr_origem, aplicadas, n_destaques, 
     itens.append(('Duração', abs(d - dur) < 0.5, f'{d:.1f} s'))
     sil = subprocess.run(['ffmpeg', '-nostdin', '-i', arq, '-af', 'silencedetect=n=-50dB:d=1.5', '-f', 'null', '-'], capture_output=True, text=True).stderr
     buracos = len(re.findall(r'silence_end', sil))
+    n_cenas = sum(1 for s_ in pl.get('segmentos') or [] if any(_m.cenas_do(s_)))      # cena sem fala pedida no roteiro não é defeito
+    if 0 < buracos <= n_cenas: buracos = 0
     itens.append(('Áudio contínuo', a and buracos == 0, 'sem silêncios longos' if buracos == 0 else f'{buracos} silêncio(s) acima de 1,5 s'))
     ini = ' '.join(t['tok'] for t in tokens[:6]).lower()
     ruim = any(x in ini for x in ('olá', 'ola ', 'hoje eu vou', 'agora eu vou', 'no vídeo de hoje', 'oi gente'))

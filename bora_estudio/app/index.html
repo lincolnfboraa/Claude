@@ -490,6 +490,7 @@ const V={
   ${v.st==='run'||semFinal?`<div class="produzindo">${anel(pct(v),64)}<span class="tx"><b>${esc(fase(v))}</b><small>${/^Erro/.test(fase(v))?'O editor não vai repetir sozinho':pct(v)!=null?(esc(detalhe(v))||'O app atualiza sozinho'):'Aguardando a vez na fila do editor'}</small></span></div>${/^Erro/.test(fase(v))?`<button class="pill full" style="margin-top:12px" data-tentar="${v.id}">${SV(I.refaz)}Tentar de novo</button>`:''}`:''}
   ${v.st==='wait'?`<h3 class="rot">Seu parecer</h3><div class="parecer">
     <button class="opc ok ${p==='ok'?'sel':''}" data-parecer="${id}:ok">${SV(I.ok)}Aprovado</button><button class="opc ${p==='ajuste'?'sel':''}" data-parecer="${id}:ajuste">${SV(I.refaz)}Precisa de ajustes</button></div>
+   ${p==='ajuste'?blocoCena(id,m,a.n):''}
    ${p==='ajuste'?`<button class="ln" data-trocafmt="${id}:${m.formato==='horizontal'?'vertical':'horizontal'}" style="padding:16px 2px;width:100%">${SV(I.refaz)}<span class="tx"><b>Refazer em ${m.formato==='horizontal'?'vertical 9:16':'horizontal 16:9'}</b><small>Mesma edição, só muda o formato. Se quiser outros ajustes, peça depois, na versão nova.</small></span><span class="seta">›</span></button>`:''}
    ${p==='ok'?blocoQ4k():''}
    ${p==='ajuste'&&m['timeline_v'+a.n]?blocoTimeline(id,m['timeline_v'+a.n]):''}
@@ -539,6 +540,16 @@ function blocoTimeline(id,tl){const u=TLURL[tl.path];if(!u){sb.storage.from('pre
 const FMTS=[['vertical','Vertical 9:16'],['horizontal','Horizontal 16:9']];
 const FMTX={vertical:'Tela em pé, pro Reels e Stories.',horizontal:'Tela deitada, pro YouTube, TV e WhatsApp. Grave com o celular deitado.'};
 function blocoFormato(){return `<h3 class="rot">Formato</h3><div class="chips">${FMTS.map(([k,v])=>`<button class="chip" data-fmt="${k}" ${S.formato===k?'style="background:var(--beige);color:#072740;font-weight:700"':''}>${v}</button>`).join('')}</div><small style="display:block;opacity:.7;margin:4px 0 8px">${FMTX[S.formato]}</small>`}
+function cenaAtual(m,n){const p=((m['roteiro_v'+n]||{}).partes||[])[0]||{};return +p.cena_antes_s||0}
+function blocoCena(id,m,n){const c=cenaAtual(m,n);return `<div class="ln" style="display:block;padding:14px 2px"><span class="tx"><b>Cena antes da primeira fala</b><small style="white-space:normal">Começa o vídeo uns segundos antes de a pessoa falar, pra mostrar a imagem. Refaz só isso, sem gastar IA.${c?` Hoje: ${String(c).replace('.',',')} s.`:''}</small></span><div class="chips" style="margin-top:8px">${[0,2,3,4,5,6,8].filter(k=>k!==c).map(k=>`<button class="chip" data-cena="${id}:${k}">${k?k+' s':'Sem cena'}</button>`).join('')}</div></div>`}
+async function pedirCena(id,s){const v=vid(id),a=vatual(v),t=s?`Mostrar ${s} s de cena antes da primeira fala`:'Tirar a cena antes da primeira fala';
+ const {data,error}=await sb.from('projetos').select('original_meta').eq('id',id).single();if(error)throw error;
+ const m=data.original_meta||{},k='roteiro_v'+a.n;m.so_formato={para:a.n+1,cenas:[{parte:0,antes_s:s,depois_s:0}],resumo:s?`Mesma edição da v${a.n}, agora abrindo ${s} s antes da primeira fala.`:`Mesma edição da v${a.n}, sem a cena antes da primeira fala.`};
+ if(m[k]&&(m[k].partes||[]).length)m['roteiro_v'+(a.n+1)]={...m[k],partes:m[k].partes.map((p,i)=>i?p:{...p,cena_antes_s:s,cena_depois_s:0})};
+ await q(sb.from('projetos').update({original_meta:m}).eq('id',id));
+ await q(sb.from('versoes').update({feedback:t+', mantendo a mesma edição.',status:'ajuste',sugerir_dna:false}).eq('id',a.id));
+ await q(sb.from('versoes').insert({projeto_id:id,numero:a.n+1,status:'editando',resumo:t}));
+ await q(sb.from('projetos').update({status:'editando'}).eq('id',id));delete S.parecer[id];await recarregar();toast('A v'+(a.n+1)+' entrou na fila')}
 async function trocarFormato(id,fmt){const v=vid(id),a=vatual(v);
  const {data,error}=await sb.from('projetos').select('original_meta').eq('id',id).single();if(error)throw error;
  const m=data.original_meta||{};m.formato=fmt;m.so_formato={para:a.n+1};
@@ -567,6 +578,7 @@ function aprGrava(id,k,txt){const E=S.apr[id],x=E.partes[+k],g=E.pal,i=g-x._i0,w
 function aprEditor(id,k,x,E){if(E.modo==='txt')return aprTexto(id,k,x,E);const w=aprPal(x);if(!w)return '<small style="color:var(--warn);display:block;margin-top:6px">Não consigo cortar esta fala por palavra. Remova e restaure, ou peça o ajuste depois da prévia.</small>';
  const m=E.modo,cortada=x.palavra_inicio!==x._i0||x.palavra_fim!==x._f0;
  return `<div style="margin-top:8px"><div class="chips"><button class="chip" data-aprmodo="${id}:fim" style="${m==='fim'?'background:var(--beige);color:#072740;font-weight:700':''}">Mudar onde termina</button><button class="chip" data-aprmodo="${id}:ini" style="${m==='ini'?'background:var(--beige);color:#072740;font-weight:700':''}">Mudar onde começa</button>${cortada?`<button class="chip" data-aprreset="${id}:${k}">Voltar ao original</button>`:''}</div>
+  <div class="chips" style="margin-top:10px;align-items:center"><small style="flex-basis:100%">Cena sem fala antes desta fala: ${x.cena_antes_s?String(x.cena_antes_s).replace('.',',')+' s':'nenhuma'}. Use pra mostrar a imagem antes de a pessoa falar.</small><button class="chip" data-aprcena="${id}:${k}:1">+ 1 s</button>${x.cena_antes_s?`<button class="chip" data-aprcena="${id}:${k}:-1">- 1 s</button><button class="chip" data-aprcena="${id}:${k}:0">Tirar a cena</button>`:''}</div>
   <small style="display:block;margin:6px 0">${m==='fim'?'Toque na última palavra que deve ficar.':'Toque na primeira palavra que deve ficar.'} O que sair fica riscado.</small>
   <div style="line-height:2.1">${w.map((t,i)=>{const g=x._i0+i,dentro=g>=x.palavra_inicio&&g<=x.palavra_fim;return `<button data-aprw="${id}:${k}:${i}" style="padding:2px 7px;margin:2px 2px;border-radius:8px;border:1px solid var(--line);font-size:14px;${dentro?'':'opacity:.4;text-decoration:line-through'}">${esc(t)}</button>`}).join('')}</div>
   ${cortada?'<small style="display:block;margin-top:4px">Os tempos exatos são recalculados quando você aprovar.</small>':''}</div>`}
@@ -574,7 +586,7 @@ function blocoAprovacao(id,m){const E=aprLista(id,m),d=m['diagnostico_v'+E.n]||{
  const chk=(b,t)=>`<span style="color:${b?'var(--ok)':'var(--warn)'}">${b?'✓':'✗'} ${t}</span>`,val=r.validacao||{};
  const tot=E.partes.reduce((a,x)=>a+Math.max(0,(x.fim_s||0)-(x.inicio_s||0)),0);
  const parte=(x,k,fora)=>`<div class="ln" style="display:block"><span class="tx"><b style="font-size:13px">${fora?'':(k+1)+'. '}${PAPEL[x.papel]||x.papel||'Trecho'} · ${esc(x.arquivo||'')} ${fmtT(x.inicio_s)} a ${fmtT(x.fim_s)}${x.quem?' · '+esc(x.quem):''}</b>
-   <small style="white-space:normal;opacity:1;color:inherit">"${esc(x.texto||'')}"</small>${x.motivo?`<small style="white-space:normal">Por quê: ${esc(x.motivo)}</small>`:''}${x.obs_imagem?`<small style="white-space:normal">Imagem: ${esc(x.obs_imagem)}</small>`:''}</span>
+   <small style="white-space:normal;opacity:1;color:inherit">"${esc(x.texto||'')}"</small>${x.cena_antes_s?`<small style="white-space:normal;color:var(--beige)">Entra antes: ${String(x.cena_antes_s).replace('.',',')} s de cena sem fala</small>`:''}${x.motivo?`<small style="white-space:normal">Por quê: ${esc(x.motivo)}</small>`:''}${x.obs_imagem?`<small style="white-space:normal">Imagem: ${esc(x.obs_imagem)}</small>`:''}</span>
    <div class="chips" style="margin-top:6px"><button class="chip" data-aprplay="${id}:${fora?'f':'p'}${k}">Ver no original</button>
    ${fora?`<button class="chip" data-aprres="${id}:${k}">Restaurar</button>`:`<button class="chip" data-aprcut="${id}:${k}">${E.edit===k&&E.modo!=='txt'?'Fechar ajuste':'Ajustar corte'}</button><button class="chip" data-aprtxt="${id}:${k}">${E.edit===k&&E.modo==='txt'?'Fechar correção':'Corrigir legenda'}</button>${livre&&k>0&&x.papel!=='gancho'?`<button class="chip" data-aprgan="${id}:${k}">Virar gancho</button>`:''}<button class="chip" data-aprrm="${id}:${k}">Remover</button>${livre&&k>0?`<button class="chip" data-aprmv="${id}:${k}:-1">Subir</button>`:''}${livre&&k<E.partes.length-1?`<button class="chip" data-aprmv="${id}:${k}:1">Descer</button>`:''}`}</div>
    ${!fora&&E.edit===k?aprEditor(id,k,x,E):''}
@@ -835,6 +847,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if
    const r=await fetch(`${EDITOR}/projeto/${d.descartar}/descartar`,{method:'POST',headers:{Authorization:'Bearer '+tok}});const j=await r.json();if(!r.ok)throw new Error(j.erro||'o servidor recusou');
    S.stack=[{v:S.tab}];await recarregar();toast('Vídeo descartado')}catch(e){toast('Não consegui descartar: '+e.message)}})()}
  else if(d.fmt){const ms=$('#modoseg');if(ms)S.modo.segundos=+ms.value;S.formato=d.fmt;reRender()}
+ else if(d.cena){const [i,s]=d.cena.split(':');b.disabled=true;pedirCena(i,+s).catch(e=>{b.disabled=false;toast('Não enviou: '+e.message)})}
  else if(d.trocafmt){const [i,f]=d.trocafmt.split(':');b.disabled=true;trocarFormato(i,f).catch(e=>{b.disabled=false;toast('Não enviou: '+e.message)})}
  else if(d.modo){const ms=$('#modoseg');if(ms)S.modo.segundos=+ms.value;S.modo={tipo:d.modo,segundos:S.modo.segundos};reRender()}
  else if(d.restaura){const[id,n,k]=d.restaura.split(':');const x=(vid(id).media['rastreio_v'+n].trechos||[])[+k];(S.restaurar[id]=S.restaurar[id]||[]).push({k:+k,...x});S.parecer[id]='ajuste';reRender();toast('Fala marcada pra voltar. Envie o ajuste')}
@@ -845,6 +858,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if
  else if(d.aprgsv){const[id,k]=d.aprgsv.split(':');aprGrava(id,k,$('#grafv').value)}
  else if(d.aprgvo){const[id,k]=d.aprgvo.split(':'),E=S.apr[id];aprGrava(id,k,E.graf[E.pal].de)}
  else if(d.aprgca){S.apr[d.aprgca].pal=null;reRender()}
+ else if(d.aprcena){const[id,k,dv]=d.aprcena.split(':'),x=S.apr[id].partes[+k],c=+dv?Math.round(((+x.cena_antes_s||0)+ +dv)*10)/10:0;if(+dv>0&&c>Math.min(12,x.inicio_s))return toast('Não tem mais cena antes desta fala');x.cena_antes_s=Math.max(0,c);S.apr[id].clip=null;reRender()}
  else if(d.aprmodo){const[id,mo]=d.aprmodo.split(':');S.apr[id].modo=mo;reRender()}
  else if(d.aprw){const[id,k,i]=d.aprw.split(':'),E=S.apr[id],x=E.partes[+k],g=x._i0+ +i;
   if(E.modo==='fim'){if(g<x.palavra_inicio)return toast('O fim não pode ficar antes do começo');x.palavra_fim=g}else{if(g>x.palavra_fim)return toast('O começo não pode ficar depois do fim');x.palavra_inicio=g}
@@ -854,7 +868,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if
   E.partes.forEach(y=>{if(y.papel==='gancho')y.papel='contexto'});x.papel='gancho';E.partes.unshift(x);E.edit=null;E.clip=null;reRender();toast('Esta fala agora abre o vídeo')}
  else if(d.aprplay){const[id,k]=d.aprplay.split(':'),E=S.apr[id],x=k[0]==='f'?E.fora[+k.slice(1)]:E.partes[+k.slice(1)];
   if(E.clip&&E.clip.k===k){if(E.clip.url)URL.revokeObjectURL(E.clip.url);E.clip=null;return reRender()}
-  E.clip={k};reRender();(async()=>{try{const tok=(await sb.auth.getSession()).data.session.access_token,t0=Math.max(0,x.inicio_s-0.3);
+  E.clip={k};reRender();(async()=>{try{const tok=(await sb.auth.getSession()).data.session.access_token,t0=Math.max(0,x.inicio_s-0.3-(+x.cena_antes_s||0));
    const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),110000);const r=await fetch(`${EDITOR}/trecho?p=${id}&a=${encodeURIComponent(x.arquivo)}&i=${t0}&f=${x.fim_s+0.3}`,{headers:{Authorization:'Bearer '+tok},signal:ctl.signal});clearTimeout(to);
    if(!r.ok)throw new Error((await r.json().catch(()=>({}))).erro||r.status);E.clip={k,url:URL.createObjectURL(await r.blob())}}catch(e){E.clip={k,erro:e.name==='AbortError'?'O trecho demorou demais para abrir. Toque em Ver no original de novo.':'Não abriu o trecho: '+e.message}}reRender()})()}
  else if(d.aprrm){const[id,k]=d.aprrm.split(':'),E=S.apr[id];if(E.partes.length<2)return toast('O roteiro precisa de ao menos uma fala');E.clip=null;E.edit=null;E.fora.push(E.partes.splice(+k,1)[0]);reRender()}
@@ -862,7 +876,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if
   E.edit=null;const pos=E.partes.findIndex(y=>y.palavra_inicio>x.palavra_inicio&&y.arquivo===x.arquivo);if(pos<0)E.partes.push(x);else E.partes.splice(pos,0,x);reRender()}
  else if(d.aprmv){const[id,k,dir]=d.aprmv.split(':'),E=S.apr[id],i=+k,j=i+ +dir;if(j<0||j>=E.partes.length)return;E.clip=null;E.edit=null;[E.partes[i],E.partes[j]]=[E.partes[j],E.partes[i]];reRender()}
  else if(d.aprok){if($('#grafv'))return toast('Salve ou cancele a palavra que você está corrigindo');(async()=>{try{const id=d.aprok,E=S.apr[id],{data}=await sb.from('projetos').select('original_meta').eq('id',id).single(),m={...(data.original_meta||{})};
-   m['roteiro_aprovado_v'+E.n]=E.partes.map(x=>({palavra_inicio:x.palavra_inicio,palavra_fim:x.palavra_fim,de_inicio:x._i0!=null?x._i0:x.palavra_inicio,de_fim:x._f0!=null?x._f0:x.palavra_fim,papel:x.papel}));
+   m['roteiro_aprovado_v'+E.n]=E.partes.map(x=>({palavra_inicio:x.palavra_inicio,palavra_fim:x.palavra_fim,de_inicio:x._i0!=null?x._i0:x.palavra_inicio,de_fim:x._f0!=null?x._f0:x.palavra_fim,papel:x.papel,cena_antes_s:x.palavra_inicio===(x._i0!=null?x._i0:x.palavra_inicio)?+x.cena_antes_s||0:0}));
    const gf=Object.entries(E.graf||{}).map(([g,c])=>({palavra:+g,arquivo:c.arquivo,de:c.de,para:c.para,versao:E.n}));if(gf.length)m.grafia=[...(m.grafia||[]),...gf];
    m.aprovacao={...(m.aprovacao||{}),estado:'aprovado',em:new Date().toISOString()};m.andamento='Na fila do editor';m.progresso=null;m.andamento_versao=null;
    await q(sb.from('projetos').update({original_meta:m}).eq('id',id));delete S.apr[id];await recarregar();toast('Roteiro aprovado. O editor segue pro plano')}catch(e){toast('Não consegui aprovar: '+e.message)}})()}

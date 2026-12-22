@@ -171,7 +171,8 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
     if mostrar and (tit.get('tema') or tit.get('frase') or tit.get('pergunta')):
         s0 = pl['segmentos'][0]; fim1 = [t['e'] for t in tokens if int(s0['palavra_inicio']) <= t['i'] <= int(s0['palavra_fim'])]
         seg1 = max(fim1) if fim1 else 3.0
-        ro.titulo(tit, min(max(seg1 + 1.0, 3.0), 5.5), 'premium' if modelo == 'ia' else modelo, cores.get('caixa'))
+        ini = max(0.0, min(t['s'] for t in tokens) - 0.1) if montagem.cenas_do(s0)[0] and tokens else 0.0      # abriu com cena sem fala: o título espera a fala, pra não tampar a cena
+        ro.titulo(tit, min(max(seg1 - ini + 1.0, 3.0), 5.5), 'premium' if modelo == 'ia' else modelo, cores.get('caixa'), t0=ini)
     ro.gravar(saida_base)
     return base, hdr, dur + (CAPA_FINAL_S if capa else 0), tokens_orig
 
@@ -273,6 +274,7 @@ def preparar(p, etapa, sb, correcao=None):
             pl = json.load(open(pronto))
         elif anterior and not correcao and (meta.get('so_formato') or {}).get('para') == n:      # só trocar o formato (ou renderizar de novo com o motor novo): mesma edição, sem chamar a IA
             pl = json.loads(json.dumps(anterior)); pl['nao_feito'] = ''
+            copiar_roteiro(pasta, n, pl, (meta.get('so_formato') or {}).get('cenas'))
             pl['resumo'] = (meta.get('so_formato') or {}).get('resumo') or f"Mesma edição da v{n - 1}, agora em {'horizontal (16:9)' if meta.get('formato') == 'horizontal' else 'vertical (9:16)'}."
         else:
             import plano as plano_ia                   # só o VPS precisa da IA; o render externo não
@@ -600,6 +602,16 @@ def fora_do_roteiro(mapa, rot):
                     'papel': t.get('papel'), 'quem': t.get('quem'), 'qualidade': t.get('qualidade')})
     return out
 
+def copiar_roteiro(pasta, n, pl, cenas=None):
+    """Versão refeita sem IA (outro formato, ou mais/menos cena sem fala): leva o roteiro junto, pro próximo ajuste partir dele em vez de montar outra história.
+    cenas = [{parte, antes_s, depois_s}] pedidas no app: entram no plano e no roteiro."""
+    arq = os.path.join(pasta, f'roteiro_v{n - 1}.json'); rot = json.load(open(arq)) if os.path.exists(arq) else None
+    for c in cenas or []:
+        k = int(c['parte']); novo = {'cena_antes_s': float(c.get('antes_s') or 0), 'cena_depois_s': float(c.get('depois_s') or 0)}
+        if 0 <= k < len(pl['segmentos']): pl['segmentos'][k].update(novo)
+        if rot and 0 <= k < len(rot.get('partes') or []): rot['partes'][k].update(novo)
+    if rot: json.dump(rot, open(os.path.join(pasta, f'roteiro_v{n}.json'), 'w'), ensure_ascii=False, indent=1)
+
 def aplicar_aprovado(rot, aprovado, mapa, palavras, nomes):
     """O roteiro que o editor aprovou (partes na ordem final, com remoções, restaurações e cortes de início/fim) vira o roteiro oficial. Nada é refeito pela IA.
     Cada item traz palavra_inicio/palavra_fim finais; 'de_inicio'/'de_fim' dizem de qual parte original ela veio (pra manter papel e motivo)."""
@@ -614,6 +626,7 @@ def aplicar_aprovado(rot, aprovado, mapa, palavras, nomes):
         editada = (ini, fim) != orig and base is not None
         p['palavra_inicio'], p['palavra_fim'] = ini, fim
         if a.get('papel'): p['papel'] = a['papel']
+        if a.get('cena_antes_s') is not None: p['cena_antes_s'] = float(a['cena_antes_s'])      # segundos de cena sem fala que o editor deixou antes desta fala
         if editada:
             p['editada_pelo_editor'] = True; p['motivo'] = ((p.get('motivo') or '') + ' (corte ajustado pelo editor)').strip()
             p.pop('obs_imagem', None)                                     # as observações de imagem eram do intervalo antigo; completar() recalcula
@@ -636,11 +649,11 @@ def salvar_pausa(pid, n, pasta, meta, nomes, papeis, pal, arqs, mapa, rot, limia
     """Guarda diagnóstico, roteiro e trechos de fora no projeto e marca 'aguardando aprovação' (o app mostra a tela de aprovação)."""
     json.dump(rot, open(os.path.join(pasta, f'roteiro_v{n}.json'), 'w'), ensure_ascii=False, indent=1)
     m2 = sb('GET', f'/rest/v1/projetos?id=eq.{pid}&select=original_meta')[0]['original_meta'] or {}
-    m2['mapa'] = {'tema': mapa.get('tema'), 'ideias_centrais': mapa.get('ideias_centrais'),
+    m2['mapa'] = {'tema': mapa.get('tema'), 'ideias_centrais': mapa.get('ideias_centrais'), 'cenas_sem_fala': mapa.get('cenas_sem_fala') or [],
                   'trechos': [{k: t.get(k) for k in ('papel', 'quem', 'emocao', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'qualidade', 'obs_imagem', 'resumo')} for t in mapa.get('trechos') or []]}
     m2[f'roteiro_v{n}'] = {'ideia_central': rot.get('ideia_central'), 'promessa': rot.get('promessa_da_abertura'), 'par': rot.get('par'), 'validacao': rot.get('validacao'),
                            'problemas': rot.get('problemas') or [], 'bastidores': rot.get('bastidores_considerados') or [], 'melhores': rot.get('melhores_falas') or [],
-                           'partes': [{**{k: p.get(k) for k in ('papel', 'palavra_inicio', 'palavra_fim', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'motivo', 'obs_imagem')}, 'palavras': _palavras_do(pal, p['palavra_inicio'], p['palavra_fim'])} for p in rot['partes']],
+                           'partes': [{**{k: p.get(k) for k in ('papel', 'palavra_inicio', 'palavra_fim', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'motivo', 'obs_imagem', 'cena_antes_s', 'cena_depois_s')}, 'palavras': _palavras_do(pal, p['palavra_inicio'], p['palavra_fim'])} for p in rot['partes']],
                            'segundos_estimados': rot.get('segundos')}
     m2[f'diagnostico_v{n}'] = diagnostico(nomes, papeis, pal, arqs, mapa, rot, limiar, meta)
     m2[f'fora_v{n}'] = [{**f, 'palavras': _palavras_do(pal, f['palavra_inicio'], f['palavra_fim'])} for f in fora_do_roteiro(mapa, rot)]
@@ -720,9 +733,9 @@ def tres_etapas(meta, n, pasta, pal, nomes, papeis, arqs, cliente, dna, regras, 
         pl = plano_ia.ajustar(pal, nomes, cliente, dna, regras, ant, pedido, brolls, falas, papeis, extra2) or plano_ia.gerar(
             pal, nomes, cliente, dna, regras, '\n'.join(x for x in (briefing, extra2) if x), ant, feedbacks, anexos_ia, papeis, brolls, exigidos=exigidos, falas=falas)
         if tipo == 'so_texto':                         # só texto: áudio e cortes exatamente iguais aos da versão escolhida
-            pl['segmentos'] = ant['segmentos']; pl['broll'] = ant.get('broll') or []; rot = rot0
+            pl['segmentos'] = ant['segmentos']; pl['broll'] = ant.get('broll') or []
         elif tipo == 'imagem':                          # imagem: mesmas falas, muda enquadramento/B-roll
-            rot = rot0; pl = etapas.segmentos_do_roteiro(rot, {**pl, 'segmentos': pl['segmentos']})
+            pl = etapas.segmentos_do_roteiro(rot, {**pl, 'segmentos': pl['segmentos']})
         else:
             pl = etapas.segmentos_do_roteiro(rot, pl)
     else:
@@ -756,11 +769,11 @@ def tres_etapas(meta, n, pasta, pal, nomes, papeis, arqs, cliente, dna, regras, 
     pl['_roteiro'] = {'tipo': tipo, 'trocas': trocas, 'resumo_ajuste': resumo_aj}
     try:                                                # as três entregas ficam no projeto (o app mostra e deixa corrigir o roteiro)
         m2 = sb('GET', f'/rest/v1/projetos?id=eq.{pid}&select=original_meta')[0]['original_meta'] or {}
-        m2['mapa'] = {'tema': mapa.get('tema'), 'ideias_centrais': mapa.get('ideias_centrais'),
+        m2['mapa'] = {'tema': mapa.get('tema'), 'ideias_centrais': mapa.get('ideias_centrais'), 'cenas_sem_fala': mapa.get('cenas_sem_fala') or [],
                       'trechos': [{k: t.get(k) for k in ('papel', 'quem', 'emocao', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'qualidade', 'obs_imagem', 'resumo')} for t in mapa.get('trechos') or []]}
         m2[f'roteiro_v{n}'] = {'ideia_central': rot.get('ideia_central'), 'promessa': rot.get('promessa_da_abertura'), 'validacao': rot.get('validacao'), 'problemas': rot.get('problemas') or [],
                                'bastidores': rot.get('bastidores_considerados') or [], 'melhores': [{**x, 'texto': next((t.get('texto') for t in mapa.get('trechos') or [] if int(t['palavra_inicio']) == int(x['palavra_inicio'])), '')} for x in rot.get('melhores_falas') or []], 'tipo_ajuste': tipo, 'base': custo['base'], 'trocas': trocas,
-                               'partes': [{k: p.get(k) for k in ('papel', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'motivo', 'obs_imagem')} for p in rot['partes']]}
+                               'partes': [{k: p.get(k) for k in ('papel', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'motivo', 'obs_imagem', 'cena_antes_s', 'cena_depois_s')} for p in rot['partes']]}
         if (correcao or (m2.get(f'custo_v{n}') or {}).get('parcial')) and m2.get(f'custo_v{n}'):      # o que veio antes da aprovação (mapa, roteiro, Gemini) e as rodadas da revisão interna somam ao custo da versão
             ant_c = m2[f'custo_v{n}']; custo = {**custo, 'etapas': (ant_c.get('etapas') or []) + custo['etapas'], 'segundos': round((ant_c.get('segundos') or 0) + custo['segundos'], 1)}
         m2[f'custo_v{n}'] = custo
