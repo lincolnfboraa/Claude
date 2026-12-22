@@ -89,6 +89,26 @@ def _transcricoes(pid, arqs, etapa, vocab=None):
     if not any(pal): raise RuntimeError('não encontrei fala nos vídeos enviados')
     return pal
 
+def aplicar_grafia(pal, nomes, meta, pasta):
+    """Palavras que o editor corrigiu na tela de aprovação (original_meta.grafia = [{palavra, arquivo, de, para, versao}]): troca só o texto na transcrição
+    (os tempos e o áudio não mudam), então plano, legenda, destaques e as próximas versões já nascem certos. Devolve os índices globais trocados na última versão corrigida."""
+    itens = (meta or {}).get('grafia') or []
+    if not itens: return {}
+    G = montagem.indice_global(pal); mudou, feitos = set(), {}
+    for c in itens:
+        g, de, para = int(c['palavra']), str(c['de']), str(c['para']).strip()
+        if not para: continue
+        ok = lambda k: nomes[G[k][0]].casefold() == str(c.get('arquivo', '')).casefold() and pal[G[k][0]][G[k][1]]['w'] in (de, para)
+        if not (0 <= g < len(G) and ok(g)):                             # a ordem dos arquivos mudou: procura a mesma palavra no mesmo arquivo, só se for única
+            achadas = [k for k in range(len(G)) if ok(k)]
+            if len(achadas) != 1: print(f"grafia: não achei '{de}' pra trocar por '{para}'", flush=True); continue
+            g = achadas[0]
+        ai, k = G[g]
+        if pal[ai][k]['w'] != para: pal[ai][k]['w'] = para; mudou.add(ai)
+        feitos[g] = int(c.get('versao') or 1)
+    for ai in mudou: json.dump(pal[ai], open(os.path.join(pasta, f'transcricao_{ai + 1:02d}.json'), 'w'), ensure_ascii=False)
+    return feitos
+
 PREFIXOS_IDEIA = re.compile(r'^\s*(gostei|gosto|tipo|algo como|algo assim|ex\.?\s*:|exemplo|sugest|ideia|pode ser|que tal|quero|manter|mantenha|usar|use|comece|come[çc]ar|abrir com|abra com|inspir)', re.I)
 def gancho_texto(frase):
     """O que o editor escreveu no campo do gancho: (título EXATO, ideia). Observação ('Gostei do gancho de...', 'tipo...', 'exemplo...') ou texto
@@ -212,6 +232,7 @@ def preparar(p, etapa, sb, correcao=None):
     import vocabulario
     vocab = vocabulario.carregar(cli_id, dna)                 # termos do cliente (nomes de remédios, estudos...) pro Whisper
     pal = _transcricoes(pid, arqs, etapa, vocab)
+    grafia = aplicar_grafia(pal, nomes_originais(meta, arqs), meta, pasta)      # palavras que o editor corrigiu ao aprovar o roteiro
     montagem.liberar_modelo()                         # memória livre pro render
     pac = {'projeto_id': pid, 'tipo': 'final' if tipo == 'final' else 'previa', 'versao_id': v['id'], 'n': v['numero'], 'cliente_id': cli_id,
            'cores': cores, 'vocabulario': vocab, 'arquivos': [os.path.basename(a) for a in arqs], 'transcricoes': [f'transcricao_{i:02d}.json' for i in range(1, len(arqs) + 1)]}
@@ -309,6 +330,7 @@ def preparar(p, etapa, sb, correcao=None):
         pl['_marcas'] = onde_entraram({**pl, '_broll_arquivos': [b['ai'] for b in brolls]}, meta, nomes, pal, arqs, pasta)
         pl['_anexos'] = [a for a in (meta.get('anexos') or []) if a not in casados]; pl['_exigidos'] = [nomes[i] for i in sorted(exigidos)]; pl['_exigidos_i'] = sorted(exigidos)
         pl['_gancho'] = {**(meta.get('gancho') or {}), 'frase': gancho_texto((meta.get('gancho') or {}).get('frase'))[0]}   # template e título EXATO (observação do editor não vira título)
+        pl['correcoes'] = [c for c in pl.get('correcoes') or [] if grafia.get(int(c['palavra']) if str(c.get('palavra', '')).isdigit() else -1) != n]      # a palavra do editor manda sobre a grafia da IA
         pl['_broll_arquivos'] = [b['ai'] for b in brolls]
         pl['_formato'] = 'horizontal' if meta.get('formato') == 'horizontal' else 'vertical'      # fica no plano: o 4K sai no mesmo formato da prévia aprovada
         escolhidos = {int(b['video']) for b in pl.get('broll') or []}
@@ -647,7 +669,10 @@ def tres_etapas(meta, n, pasta, pal, nomes, papeis, arqs, cliente, dna, regras, 
         json.dump(f0, open(arq_vozes, 'w'))
     plano_ia.VOZES.update(f0=f0, limiar=vozes.separar(f0))
     arq_mapa = os.path.join(pasta, 'mapa.json')
-    if os.path.exists(arq_mapa): mapa = json.load(open(arq_mapa))
+    if os.path.exists(arq_mapa):
+        mapa = json.load(open(arq_mapa))
+        if meta.get('grafia'):                                # o mapa foi escrito antes da correção: os textos seguem a grafia do editor
+            for t in mapa.get('trechos') or []: t['texto'] = etapas.origem(pal, nomes, t['palavra_inicio'], t['palavra_fim'])[3]
     else:
         visao = None
         try:                                                  # os 'olhos': o Gemini assiste a cópias 480p dos takes (desligado por padrão; falhou, segue só com o Claude)
@@ -705,7 +730,8 @@ def tres_etapas(meta, n, pasta, pal, nomes, papeis, arqs, cliente, dna, regras, 
         rot_arq = os.path.join(pasta, f'roteiro_v{n}.json')
         if precisa and apr.get('versao') == n and os.path.exists(rot_arq):          # já montado antes: não chama a IA de novo
             rot = json.load(open(rot_arq))
-            if apr.get('estado') != 'aprovado': raise AguardaAprovacao()
+            if apr.get('estado') != 'aprovado':
+                etapa('Aguardando a sua aprovação do roteiro', None); raise AguardaAprovacao()      # o editor reiniciou no meio da espera: o aviso volta a dizer a verdade
             rot = aplicar_aprovado(rot, meta.get(f'roteiro_aprovado_v{n}'), mapa, pal, nomes)
         else:
             etapa('Etapa 2: roteiro com as falas em sequência', 28)

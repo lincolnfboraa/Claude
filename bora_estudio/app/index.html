@@ -555,7 +555,16 @@ function blocoRastreio(id,n,r,pode){const t=r.tempos||{},fora=(r.trechos||[]).fi
  ${ab?(r.trechos||[]).map((x,k)=>`<div class="ln"><span style="width:22px;text-align:center;font-weight:700;color:${x.na_previa!=null?'var(--ok)':'var(--faint)'}">${x.na_previa!=null?'✓':'·'}</span><span class="tx"><b style="font-size:13px">${esc(x.arquivo||'')} ${fmtT(x.inicio_s)} a ${fmtT(x.fim_s)}${x.quem?' · '+esc(x.quem):''}${x.emocao==='alta'?' · emoção alta':''}</b><small style="white-space:normal;opacity:1;color:inherit">"${esc((x.texto||'').slice(0,140))}"</small><small style="white-space:normal">${x.na_previa!=null?'Na prévia aos '+String(x.na_previa).replace('.',',')+' s':'Saiu no '+(et[x.saiu_em]||x.saiu_em)+': '+esc(x.motivo||'')}</small>${x.na_previa==null&&pode?((S.restaurar[id]||[]).some(y=>y.k===k)?`<small style="color:var(--ok)">Vai voltar no próximo ajuste</small>`:`<button class="pill sm" style="margin-top:6px" data-restaura="${id}:${n}:${k}">Restaurar fala</button>`):''}</span></div>`).join(''):''}</div>`}
 function aprLista(id,m){const n=m.aprovacao.versao;if(!S.apr)S.apr={};if(!S.apr[id]||S.apr[id].n!==n){const r=m['roteiro_v'+n]||{};S.apr[id]={n,partes:(r.partes||[]).map(x=>({...x,_i0:x.palavra_inicio,_f0:x.palavra_fim,_txt0:x.texto,_ini_s0:x.inicio_s,_fim_s0:x.fim_s})),edit:null,modo:'fim',fora:(m['fora_v'+n]||[]).map(x=>({...x,_i0:x.palavra_inicio,_f0:x.palavra_fim,_txt0:x.texto})),clip:null}}return S.apr[id]}
 function aprPal(x){if(Array.isArray(x.palavras)&&x.palavras.length===x._f0-x._i0+1)return x.palavras;const w=String(x._txt0||x.texto||'').split(/\s+/).filter(Boolean);return w.length===x._f0-x._i0+1?w:null}
-function aprEditor(id,k,x,E){const w=aprPal(x);if(!w)return '<small style="color:var(--warn);display:block;margin-top:6px">Não consigo cortar esta fala por palavra. Remova e restaure, ou peça o ajuste depois da prévia.</small>';
+function aprTexto(id,k,x,E){const w=aprPal(x);if(!w)return '<small style="color:var(--warn);display:block;margin-top:6px">Não consigo separar esta fala por palavra. Peça a correção depois da prévia.</small>';const G=E.graf||{},s=E.pal;
+ return `<div style="margin-top:8px"><small style="display:block;margin:6px 0">Toque na palavra escrita errada. Muda só o texto na tela, a voz continua igual.</small>
+  ${s!=null&&s>=x.palavra_inicio&&s<=x.palavra_fim?`<div style="margin:4px 0 10px"><input class="fld" id="grafv" data-ap="${id}:${k}" value="${esc(w[s-x._i0])}" aria-label="Como a palavra deve aparecer" autocomplete="off" autocapitalize="off" style="border:1px solid var(--beige);border-radius:10px;padding:10px 12px;box-sizing:border-box"><div class="chips" style="margin-top:8px"><button class="chip" data-aprgsv="${id}:${k}" style="background:var(--beige);color:#072740;font-weight:700">Salvar palavra</button>${G[s]?`<button class="chip" data-aprgvo="${id}:${k}">Voltar "${esc(G[s].de)}"</button>`:''}<button class="chip" data-aprgca="${id}">Cancelar</button></div></div>`:''}
+  <div style="line-height:2.1">${w.map((t,i)=>{const g=x._i0+i;if(g<x.palavra_inicio||g>x.palavra_fim)return '';return `<button data-aprpal="${id}:${k}:${i}" style="padding:2px 7px;margin:2px 2px;border-radius:8px;border:1px solid ${s===g||G[g]?'var(--beige)':'var(--line)'};font-size:14px;${s===g?'background:var(--beige);color:#072740;font-weight:700':G[g]?'color:var(--beige);font-weight:700':''}">${esc(t)}</button>`}).join('')}</div></div>`}
+function aprGrava(id,k,txt){const E=S.apr[id],x=E.partes[+k],g=E.pal,i=g-x._i0,w=[...aprPal(x)],G=E.graf=E.graf||{},de=G[g]?G[g].de:w[i];txt=txt.replace(/\s+/g,' ').trim();
+ if(!txt)return toast('Escreva a palavra. Para tirar uma fala, use Ajustar corte ou Remover');
+ const pt=(/[.,;:!?…]+$/.exec(de)||[''])[0];if(pt&&!/[.,;:!?…]$/.test(txt))txt+=pt;
+ if(txt===de)delete G[g];else G[g]={de,para:txt,arquivo:x.arquivo};
+ w[i]=txt;x.palavras=w;x._txt0=w.join(' ');x.texto=w.slice(x.palavra_inicio-x._i0,x.palavra_fim-x._i0+1).join(' ');E.pal=null;reRender()}
+function aprEditor(id,k,x,E){if(E.modo==='txt')return aprTexto(id,k,x,E);const w=aprPal(x);if(!w)return '<small style="color:var(--warn);display:block;margin-top:6px">Não consigo cortar esta fala por palavra. Remova e restaure, ou peça o ajuste depois da prévia.</small>';
  const m=E.modo,cortada=x.palavra_inicio!==x._i0||x.palavra_fim!==x._f0;
  return `<div style="margin-top:8px"><div class="chips"><button class="chip" data-aprmodo="${id}:fim" style="${m==='fim'?'background:var(--beige);color:#072740;font-weight:700':''}">Mudar onde termina</button><button class="chip" data-aprmodo="${id}:ini" style="${m==='ini'?'background:var(--beige);color:#072740;font-weight:700':''}">Mudar onde começa</button>${cortada?`<button class="chip" data-aprreset="${id}:${k}">Voltar ao original</button>`:''}</div>
   <small style="display:block;margin:6px 0">${m==='fim'?'Toque na última palavra que deve ficar.':'Toque na primeira palavra que deve ficar.'} O que sair fica riscado.</small>
@@ -567,7 +576,7 @@ function blocoAprovacao(id,m){const E=aprLista(id,m),d=m['diagnostico_v'+E.n]||{
  const parte=(x,k,fora)=>`<div class="ln" style="display:block"><span class="tx"><b style="font-size:13px">${fora?'':(k+1)+'. '}${PAPEL[x.papel]||x.papel||'Trecho'} · ${esc(x.arquivo||'')} ${fmtT(x.inicio_s)} a ${fmtT(x.fim_s)}${x.quem?' · '+esc(x.quem):''}</b>
    <small style="white-space:normal;opacity:1;color:inherit">"${esc(x.texto||'')}"</small>${x.motivo?`<small style="white-space:normal">Por quê: ${esc(x.motivo)}</small>`:''}${x.obs_imagem?`<small style="white-space:normal">Imagem: ${esc(x.obs_imagem)}</small>`:''}</span>
    <div class="chips" style="margin-top:6px"><button class="chip" data-aprplay="${id}:${fora?'f':'p'}${k}">Ver no original</button>
-   ${fora?`<button class="chip" data-aprres="${id}:${k}">Restaurar</button>`:`<button class="chip" data-aprcut="${id}:${k}">${E.edit===k?'Fechar ajuste':'Ajustar corte'}</button>${livre&&k>0&&x.papel!=='gancho'?`<button class="chip" data-aprgan="${id}:${k}">Virar gancho</button>`:''}<button class="chip" data-aprrm="${id}:${k}">Remover</button>${livre&&k>0?`<button class="chip" data-aprmv="${id}:${k}:-1">Subir</button>`:''}${livre&&k<E.partes.length-1?`<button class="chip" data-aprmv="${id}:${k}:1">Descer</button>`:''}`}</div>
+   ${fora?`<button class="chip" data-aprres="${id}:${k}">Restaurar</button>`:`<button class="chip" data-aprcut="${id}:${k}">${E.edit===k&&E.modo!=='txt'?'Fechar ajuste':'Ajustar corte'}</button><button class="chip" data-aprtxt="${id}:${k}">${E.edit===k&&E.modo==='txt'?'Fechar correção':'Corrigir legenda'}</button>${livre&&k>0&&x.papel!=='gancho'?`<button class="chip" data-aprgan="${id}:${k}">Virar gancho</button>`:''}<button class="chip" data-aprrm="${id}:${k}">Remover</button>${livre&&k>0?`<button class="chip" data-aprmv="${id}:${k}:-1">Subir</button>`:''}${livre&&k<E.partes.length-1?`<button class="chip" data-aprmv="${id}:${k}:1">Descer</button>`:''}`}</div>
    ${!fora&&E.edit===k?aprEditor(id,k,x,E):''}
    ${E.clip&&E.clip.k===(fora?'f':'p')+k?`<div id="aprv">${E.clip.erro?`<small style="color:var(--warn)">${esc(E.clip.erro)}</small>`:E.clip.url?`<video src="${E.clip.url}" controls autoplay playsinline style="width:100%;margin-top:6px;border-radius:10px"></video>`:'<small>Carregando o trecho do original…</small>'}</div>`:''}</div>`;
  return `<h3 class="rot">Aprove o roteiro antes de editar</h3>
@@ -585,7 +594,7 @@ function blocoAprovacao(id,m){const E=aprLista(id,m),d=m['diagnostico_v'+E.n]||{
  ${E.partes.map((x,k)=>parte(x,k,false)).join('')}
  ${E.fora.length?`<div class="ln"><span class="tx"><b style="font-size:14px">Ficou de fora (pode restaurar)</b></span></div>${E.fora.map((x,k)=>parte(x,k,true)).join('')}`:''}</div>
  <button class="pill full" style="margin-top:14px" data-aprok="${id}" ${E.partes.length?'':'disabled'}>${SV(I.ok)}Aprovar roteiro e seguir pro plano</button>
- <small style="display:block;opacity:.6;margin:6px 0 14px">Se quiser outra história, peça o ajuste depois da prévia. Aqui você só confirma, remove, restaura ou reordena.</small>`}
+ <small style="display:block;opacity:.6;margin:6px 0 14px">Se quiser outra história, peça o ajuste depois da prévia. Aqui você confirma, corrige a legenda, remove, restaura ou reordena.</small>`}
 function blocoRoteiro(id,n,r,custo,pode){const corr=(S.corrRot[id]||{}),aberto=S.rotAberto===id;
  const val=r.validacao||{},chk=(b,t)=>`<span style="color:${b?'var(--ok)':'var(--warn)'}">${b?'✓':'✗'} ${t}</span>`;
  const tk=custo?(custo.etapas||[]).reduce((a,e)=>a+(e.entrada||0)+(e.saida||0),0):0;
@@ -830,7 +839,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if
  else if(d.modo){const ms=$('#modoseg');if(ms)S.modo.segundos=+ms.value;S.modo={tipo:d.modo,segundos:S.modo.segundos};reRender()}
  else if(d.restaura){const[id,n,k]=d.restaura.split(':');const x=(vid(id).media['rastreio_v'+n].trechos||[])[+k];(S.restaurar[id]=S.restaurar[id]||[]).push({k:+k,...x});S.parecer[id]='ajuste';reRender();toast('Fala marcada pra voltar. Envie o ajuste')}
  else if(d.rastab){S.rastAberto=S.rastAberto===d.rastab?null:d.rastab;reRender()}
- else if(d.aprcut){const[id,k]=d.aprcut.split(':'),E=S.apr[id];E.edit=E.edit===+k?null:+k;E.clip=null;reRender()}
+ else if(d.aprcut){const[id,k]=d.aprcut.split(':'),E=S.apr[id],ab=E.edit===+k&&E.modo!=='txt';E.edit=ab?null:+k;if(E.modo==='txt')E.modo='fim';E.pal=null;E.clip=null;reRender()}
+ else if(d.aprtxt){const[id,k]=d.aprtxt.split(':'),E=S.apr[id],ab=E.edit===+k&&E.modo==='txt';E.edit=ab?null:+k;E.modo=ab?'fim':'txt';E.pal=null;E.clip=null;reRender()}
+ else if(d.aprpal){const[id,k,i]=d.aprpal.split(':'),E=S.apr[id];E.pal=E.partes[+k]._i0+ +i;reRender();const c=$('#grafv');if(c){c.focus({preventScroll:true});c.select();c.scrollIntoView({block:'center'})}}
+ else if(d.aprgsv){const[id,k]=d.aprgsv.split(':');aprGrava(id,k,$('#grafv').value)}
+ else if(d.aprgvo){const[id,k]=d.aprgvo.split(':'),E=S.apr[id];aprGrava(id,k,E.graf[E.pal].de)}
+ else if(d.aprgca){S.apr[d.aprgca].pal=null;reRender()}
  else if(d.aprmodo){const[id,mo]=d.aprmodo.split(':');S.apr[id].modo=mo;reRender()}
  else if(d.aprw){const[id,k,i]=d.aprw.split(':'),E=S.apr[id],x=E.partes[+k],g=x._i0+ +i;
   if(E.modo==='fim'){if(g<x.palavra_inicio)return toast('O fim não pode ficar antes do começo');x.palavra_fim=g}else{if(g>x.palavra_fim)return toast('O começo não pode ficar depois do fim');x.palavra_inicio=g}
@@ -847,8 +861,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if
  else if(d.aprres){const[id,k]=d.aprres.split(':'),E=S.apr[id],x=E.fora.splice(+k,1)[0];E.clip=null;
   E.edit=null;const pos=E.partes.findIndex(y=>y.palavra_inicio>x.palavra_inicio&&y.arquivo===x.arquivo);if(pos<0)E.partes.push(x);else E.partes.splice(pos,0,x);reRender()}
  else if(d.aprmv){const[id,k,dir]=d.aprmv.split(':'),E=S.apr[id],i=+k,j=i+ +dir;if(j<0||j>=E.partes.length)return;E.clip=null;E.edit=null;[E.partes[i],E.partes[j]]=[E.partes[j],E.partes[i]];reRender()}
- else if(d.aprok){(async()=>{try{const id=d.aprok,E=S.apr[id],{data}=await sb.from('projetos').select('original_meta').eq('id',id).single(),m={...(data.original_meta||{})};
+ else if(d.aprok){if($('#grafv'))return toast('Salve ou cancele a palavra que você está corrigindo');(async()=>{try{const id=d.aprok,E=S.apr[id],{data}=await sb.from('projetos').select('original_meta').eq('id',id).single(),m={...(data.original_meta||{})};
    m['roteiro_aprovado_v'+E.n]=E.partes.map(x=>({palavra_inicio:x.palavra_inicio,palavra_fim:x.palavra_fim,de_inicio:x._i0!=null?x._i0:x.palavra_inicio,de_fim:x._f0!=null?x._f0:x.palavra_fim,papel:x.papel}));
+   const gf=Object.entries(E.graf||{}).map(([g,c])=>({palavra:+g,arquivo:c.arquivo,de:c.de,para:c.para,versao:E.n}));if(gf.length)m.grafia=[...(m.grafia||[]),...gf];
    m.aprovacao={...(m.aprovacao||{}),estado:'aprovado',em:new Date().toISOString()};m.andamento='Na fila do editor';m.progresso=null;m.andamento_versao=null;
    await q(sb.from('projetos').update({original_meta:m}).eq('id',id));delete S.apr[id];await recarregar();toast('Roteiro aprovado. O editor segue pro plano')}catch(e){toast('Não consegui aprovar: '+e.message)}})()}
  else if(d.rotab){S.rotAberto=S.rotAberto===d.rotab?null:d.rotab;reRender()}
@@ -927,7 +942,7 @@ function cardsSistemas(){const s=S.saude;if(!s)return`<p class="vazio">Conferind
  <p class="nota">Conferido ${s.quando?new Date(s.quando*1000).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'agora'}. O servidor confere a cada 2 minutos e manda notificação quando algo cai, fica lento ou volta.</p>`}
 function atualizar(){if(document.hidden||!DB.clientes.length)return;
  if($('#sheet.on [data-stgo]')){carregarTudo().then(()=>{$('#sheet').innerHTML=sheetStatus()}).catch(()=>{});return}
- const nm=S.stack[S.stack.length-1].v.split(':')[0];if($('#sheet').classList.contains('on')||['login','nova'].includes(nm)||$('#vid video')||$('#aj'))return;
+ const nm=S.stack[S.stack.length-1].v.split(':')[0];if($('#sheet').classList.contains('on')||['login','nova'].includes(nm)||$('#vid video')||$('#aj')||$('#grafv'))return;
  carregarTudo().then(reRender).catch(()=>{})}
 // com vídeo em produção confere a cada 8 s; sem nada rodando, a cada 30 s; ao voltar pro app, atualiza na hora
 let _ultSaude=0;(function ciclo(){if(Date.now()-_ultSaude>60000&&!document.hidden&&typeof sb!=='undefined'){_ultSaude=Date.now();carregarSaude().then(()=>{if(['inicio','ajustes'].includes(S.stack[S.stack.length-1].v)&&!$('#sheet').classList.contains('on'))reRender()})}let prod=0;try{prod=emProducao().length}catch(e){}setTimeout(()=>{atualizar();ciclo()},prod?8000:30000)})();
@@ -946,5 +961,5 @@ async function ativarPush(){try{
 async function iniciar(){S.stack=[{v:'carregando'}];render();try{await carregarTudo();S.stack=[{v:S.tab||'inicio'}];const hv=(location.hash.match(/v=([\w-]+)/)||[])[1];if(hv&&vid(hv))S.stack.push({v:'video:'+hv});if(location.hash==='#sistemas'){S.tab='ajustes';S.stack=[{v:'ajustes'}]}render();carregarSaude().then(()=>{_ultSaude=Date.now();reRender()})
   try{const reg=await navigator.serviceWorker?.getRegistration();if(reg&&await reg.pushManager.getSubscription()&&Notification.permission==='granted')S.pushOk=true}catch(_){}}catch(e){S.stack=[{v:'erro'}];render()}}
 sb.auth.getSession().then(({data})=>{if(data.session)iniciar();else{S.stack=[{v:'login'}];render()}});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('#flogin')){e.preventDefault();document.querySelector('[data-entrar]').click()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='grafv'){e.preventDefault();aprGrava(...e.target.dataset.ap.split(':'),e.target.value);return}if(e.key==='Enter'&&e.target.closest('#flogin')){e.preventDefault();document.querySelector('[data-entrar]').click()}});
 </script>

@@ -53,6 +53,10 @@ roda = lambda: motor.tres_etapas(json.loads(json.dumps(meta)), 1, p2, pal, nomes
 try: roda(); parou = False
 except motor.AguardaAprovacao: parou = True
 antes = [e['etapa'] for e in meta['custo_v1']['etapas']]
+avisos, n_ch = [], len(chamadas)
+try: motor.tres_etapas(json.loads(json.dumps(meta)), 1, p2, pal, nomes, ['fala', 'fala'], ['a', 'b'], {'nome': 'Fabiola'}, {}, {}, [], [], [], set(), [], '', None, lambda t, *a: avisos.append(t), sb, 'p2')
+except motor.AguardaAprovacao: pass
+ok('reinício durante a espera: não chama a IA e o aviso volta pra aprovação', len(chamadas) == n_ch and avisos[-1:] == ['Aguardando a sua aprovação do roteiro'], avisos)
 meta['aprovacao']['estado'] = 'aprovado'; meta['roteiro_aprovado_v1'] = [{k: p[k] for k in ('papel', 'palavra_inicio', 'palavra_fim')} for p in meta['roteiro_v1']['partes']]
 roda(); depois = [e['etapa'] for e in meta['custo_v1']['etapas']]
 ok('mapa e roteiro pagos antes da aprovação continuam no custo da versão', parou and antes[0] == 'mapa' and depois == antes + ['plano de edição'] and not meta['custo_v1'].get('parcial'), depois)

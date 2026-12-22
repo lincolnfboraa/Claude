@@ -30,3 +30,17 @@ print('ok corte pelo editor')
 assert motor._palavras_do(pal,0,5)==['oi','gente','hoje','falo','de','rim.'], motor._palavras_do(pal,0,5)
 assert motor._palavras_do(pal,9,11)==['o','coracao','tambem.'] or len(motor._palavras_do(pal,9,11))==3
 print('ok palavras da fala')
+
+# palavra corrigida pelo editor antes de aprovar: muda só o texto (tempo igual), grava na transcrição e não se perde
+import tempfile, json, os, copy
+d=tempfile.mkdtemp(); p1=copy.deepcopy(pal); antes=copy.deepcopy(p1[0][5])
+mt={'grafia':[{'palavra':5,'arquivo':'a.mov','de':'rim.','para':'coalho.','versao':1}]}
+assert motor.aplicar_grafia(p1,nomes,mt,d)=={5:1} and p1[0][5]=={**antes,'w':'coalho.'}, p1[0][5]
+assert json.load(open(os.path.join(d,'transcricao_01.json')))[5]['w']=='coalho.'
+assert motor.aplicar_grafia(p1,nomes,mt,d)=={5:1}                                       # rodar de novo (v2, 4K) não estraga
+c=motor.aplicar_aprovado(dict(rot),[{'palavra_inicio':0,'palavra_fim':5}],mapa,p1,nomes); assert c['partes'][0]['texto'].endswith('de coalho.')
+p2=[[{'w':'novo','s':0,'e':1}],copy.deepcopy(pal[0])]                                     # entrou outro arquivo na frente: acha a palavra pelo arquivo
+assert motor.aplicar_grafia(p2,['B.MOV','A.MOV'],mt,d)=={6:1} and p2[1][5]['w']=='coalho.' and p2[0][0]['w']=='novo'
+p3=copy.deepcopy(pal); assert motor.aplicar_grafia(p3,nomes,{'grafia':[{'palavra':5,'arquivo':'A.MOV','de':'outra','para':'x'}]},d)=={} and p3==pal
+assert motor.aplicar_grafia(p3,nomes,{},d)=={}
+print('ok grafia do editor')
