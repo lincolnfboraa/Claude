@@ -9,8 +9,9 @@ T = [{'tok': w, 's': i * .4, 'e': i * .4 + .3, 'i': i} for i, w in enumerate('to
 for est in ('lettering', 'serifa', 'pop', 'palavra_solta'):
     r = textos.Roteiro(T, 5); r.destaque({'estilo': est, 'palavra_inicio': 0, 'palavra_fim': 3, 'linhas': [{'texto': 'todo o amor', 'papel': 'grande'}]})
     nuvem = [e for e in r.ev if e.startswith('Dialogue: 0,')]; resto = [e for e in r.ev if not e.startswith('Dialogue: 0,')]
-    ok(f'{est}: uma nuvem da frase inteira', len(nuvem) == textos.SOLTA['camadas'] and all(e.endswith('}todo o amor') for e in nuvem))
+    ok(f'{est}: uma nuvem da frase inteira', len(nuvem) == textos.SOLTA['camadas'] and all(__import__('re').sub(r'\{.*?\}', '', e).endswith(',todo o amor') for e in nuvem))
     ok(f'{est}: animação simples (nada quadro a quadro; só o pop se mexe)', len(resto) == 1 and (est == 'pop' or not any(k in resto[0] for k in ('\\move', '\\fscx'))))
+    if est != 'pop': ok(f'{est}: cada palavra abre na hora da fala', [int(x) for x in __import__('re').findall(r'\\t\((\d+),', resto[0])] == [0, 400, 800])
     ok(f'{est}: letras sem sombra própria', resto and all('\\shad0' in e and '\\4a' not in e for e in resto))
 d = tempfile.mkdtemp(); a = np.zeros(16000 * 5); a[4800:16000 * 4] = .3 * np.sin(np.arange(16000 * 4 - 4800) * .1)
 w = wave.open(d + '/audio_01.wav', 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes((a * 32767).astype(np.int16).tobytes()); w.close()

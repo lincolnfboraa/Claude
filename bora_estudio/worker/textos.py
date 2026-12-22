@@ -38,7 +38,9 @@ SOMBRA = '\\bord3\\3c&H000000&\\3a&H9A&\\blur7\\shad6\\4c&H000000&\\4a&H48&'
 # Uma sombra só por linha: antes cada letra do lettering tinha a dela, e uma manchava a vizinha.
 SOLTA = {'dy': float(os.environ.get('BORA_SOMBRA_DY', '-0.05')), 'blur': float(os.environ.get('BORA_SOMBRA_BLUR', '0.24')),
          'op': float(os.environ.get('BORA_SOMBRA_OP', '0.72')), 'camadas': int(os.environ.get('BORA_SOMBRA_CAMADAS', '3'))}
-SUAVE, SUAVE_SAI = 320, 200   # ms de entrada e de saída dos destaques suaves (só o estilo 'pop' tem salto)
+# Entrada medida no Captions (gravação a 60 qps): nada se move; cada PALAVRA aparece no lugar, na hora em que é falada, com fade de ~0,1 s.
+# Aqui 160 ms, porque o nosso vídeo tem 30 qps (uns 5 quadros de fade). Só o estilo 'pop' tem salto.
+SUAVE, SUAVE_SAI = 160, 160
 SH_LEG = '\\bord1\\3a&HFF&\\shad3\\4c&H000000&\\4a&H70&\\blur4'
 Y_LEG = 1920 - 345            # linha de base da legenda (zona segura do Reels)
 FUNDO_DESTAQUE = 1390         # base dos destaques: o corpo da letra e a sombra ficam acima da zona morta de baixo do Reels (y 1470); era 1478, descia até 1533
@@ -93,24 +95,37 @@ class Roteiro:
         return t['s'] if t else 0.0
 
     def sombra_solta(self, t0, t1, txt, fonte_tag, fs, sp, an, x, y, forca=1.0, entra=180, sai=140):
-        """Nuvem da linha inteira, sempre por baixo de todos os textos (camada 0)."""
+        """Nuvem da linha inteira, sempre por baixo de todos os textos (camada 0). `txt` pode ser uma função do alfa: a sombra de cada palavra entra junto com ela."""
         a = int(round(255 * (1 - SOLTA['op'] * forca))); b = min(100.0, fs * SOLTA['blur']); dy = fs * SOLTA['dy']
         for _ in range(SOLTA['camadas']):
-            self.dlg(0, t0, t1, 'K', f"{{\\an{an}\\pos({x:.0f},{y + dy:.0f})\\fad({entra},{sai}){fonte_tag}\\fs{fs}\\fsp{sp}\\1c&H000000&\\1a&H{a:02X}&\\bord0\\shad0\\blur{b:.1f}}}{txt}")
+            self.dlg(0, t0, t1, 'K', f"{{\\an{an}\\pos({x:.0f},{y + dy:.0f})\\fad({entra},{sai}){fonte_tag}\\fs{fs}\\fsp{sp}\\1c&H000000&\\1a&H{a:02X}&\\bord0\\shad0\\blur{b:.1f}}}{txt(a) if callable(txt) else txt}")
 
-    def linha(self, t0, t1, txt, fonte, fs, cor, x, base_y, alinh='l', sp=0, entrada='slide'):
+    def linha(self, t0, t1, txt, fonte, fs, cor, x, base_y, alinh='l', sp=0, entrada='slide', tempos=None):
         w = largura(txt, fonte, fs, sp); topo = base_y - FONTES[fonte][3] * fs
         fn = {'Poppins Bold': '\\fnPoppins\\b1', 'Inter Bold': '\\fnInter\\b1'}.get(fonte, f'\\fn{fonte}\\b0')
-        self.sombra_solta(t0, t1, txt, fn, fs, sp, {'l': 7, 'r': 9, 'c': 8}[alinh], x, topo, entra=SUAVE if entrada == 'suave' else 180, sai=SUAVE_SAI if entrada == 'suave' else 140)
-        if entrada == 'suave':                         # aparece no lugar: fade e um foco que se ajusta. Nada se move, então nada treme
-            self.dlg(3, t0, t1, 'K', f"{{\\an{ {'l': 7, 'r': 9, 'c': 8}[alinh]}\\pos({x:.0f},{topo:.0f})\\fad({SUAVE},{SUAVE_SAI}){fn}\\fs{fs}\\fsp{sp}\\c{cor}\\bord0\\shad0\\blur{fs * 0.04:.1f}\\t(0,{SUAVE},\\blur0)}}{txt}"); return
+        an = {'l': 7, 'r': 9, 'c': 8}[alinh]; suave = entrada == 'suave'; pw = txt.split()
+        quando = [max(0, int((t - t0) * 1000)) for t in (tempos or [t0] * len(pw))]                        # ms de cada palavra, contados do começo da linha
+        # alfa final alternado (00/01, igual a olho nu): se as palavras ficassem idênticas, o libass juntaria os pedaços e a linha daria um tranco de fração de pixel
+        abre = lambda a: ' '.join(f"{{\\1a&HFF&\\t({q},{q + SUAVE},\\1a&H{a + j % 2:02X}&)}}{w_}" for j, (q, w_) in enumerate(zip(quando, pw)))
+        self.sombra_solta(t0, t1, abre if suave else txt, fn, fs, sp, an, x, topo, entra=0 if suave else 180, sai=SUAVE_SAI if suave else 140)
+        if suave:                                      # uma linha só, com a transparência de cada palavra abrindo na vez dela: a posição nunca muda
+            self.dlg(3, t0, t1, 'K', f"{{\\an{an}\\pos({x:.0f},{topo:.0f})\\fad(0,{SUAVE_SAI}){fn}\\fs{fs}\\fsp{sp}\\c{cor}\\bord0\\shad0}}{abre(0)}"); return
         if entrada == 'pop':
             cx = {'l': x + w / 2, 'r': x - w / 2, 'c': x}[alinh]; cy = topo + fs / 2
             anim = f"\\an5\\pos({cx:.0f},{cy:.0f})\\fscx72\\fscy72\\t(0,150,\\fscx106\\fscy106)\\t(150,240,\\fscx100\\fscy100)"
         else:
-            an = {'l': 7, 'r': 9, 'c': 8}[alinh]
             anim = f"\\an{an}\\move({x:.0f},{topo + 24:.0f},{x:.0f},{topo:.0f},0,180)"
         self.dlg(3, t0, t1, 'K', f"{{{anim}\\fad(110,140){fn}\\fs{fs}\\fsp{sp}\\c{cor}\\bord0\\shad0}}{txt}")
+
+    def tempos_palavras(self, txt, i0, i1, t0, t1):
+        """Quando cada palavra do destaque é falada (as que não batem com a fala entram logo depois da anterior), sem passar do fim da frase."""
+        n_ = lambda w: w.lower().strip('.,?!:;'); fala = [t for t in self.tokens if i0 <= t['i'] <= i1 and t['s'] >= t0 - 0.1]; out, k = [], 0
+        for j, w in enumerate(txt.split()):
+            m = next((q for q in range(k, len(fala)) if n_(fala[q]['tok']) == n_(w)), None)
+            t = t0 if j == 0 else fala[m]['s'] - 0.04 if m is not None else out[-1] + 0.12
+            if m is not None: k = m + 1
+            out.append(min(max(t, out[-1] if out else t0), max(t0, t1 - 0.5)))
+        return out
 
     def destaque(self, d):
         """d (do plano): estilo pop|serifa|lettering|palavra_solta, palavra_inicio/fim (fala coberta), linhas [{texto, papel}]."""
@@ -148,7 +163,7 @@ class Roteiro:
         ref = max(L, key=lambda x: x['w']); esq, dir_ = self.cx - ref['w'] / 2, self.cx + ref['w'] / 2
         for x in L:
             px = {'l': esq + 8, 'r': dir_ - 6, 'c': self.cx}[x['alinh']]
-            self.linha(x['tc'], t1, x['txt'], x['f'], x['fs'], x['cor'], px, x['base'] + desloc, x['alinh'], x['sp'], 'pop' if est == 'pop' and x['grande'] else 'suave')
+            self.linha(x['tc'], t1, x['txt'], x['f'], x['fs'], x['cor'], px, x['base'] + desloc, x['alinh'], x['sp'], 'pop' if est == 'pop' and x['grande'] else 'suave', self.tempos_palavras(x['txt'], i0, i1, x['tc'], t1))
 
     def preco(self, d, cobre, t0, t1):
         """Oferta: 'De R$X' branco que leva um risco vermelho animado e, na hora do 'por', o preço novo num selo branco com barra na cor de destaque
