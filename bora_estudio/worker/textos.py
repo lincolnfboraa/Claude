@@ -308,7 +308,8 @@ class Roteiro:
             if not b.get('oculto'):
                 self.dlg(2, b['s'], b['e'], 'Sub', f"{{\\bord0\\shad0\\c{self.BR}}}{b['txt'].translate(LIMPA)}")
                 self.sombra_solta(b['s'], b['e'], b['txt'].translate(LIMPA), '\\fnPoppins SemiBold\\b0', 88, -0.3, 2, self.cx, self.tela['H'] - self.tela['mv'], forca=0.6, entra=0, sai=0)
-        head = (f"[Script Info]\nScriptType: v4.00+\nPlayResX: {self.tela['W']}\nPlayResY: {self.tela['H']}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\n"
+        # LayoutRes: sem ele o libass conta o \\blur em pixels do vídeo e a sombra da prévia (480p) fica diferente da do 4K
+        head = (f"[Script Info]\nScriptType: v4.00+\nPlayResX: {self.tela['W']}\nPlayResY: {self.tela['H']}\nLayoutResX: {self.tela['W']}\nLayoutResY: {self.tela['H']}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\n"
                 "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
                 f"Style: Sub,Poppins SemiBold,88,&H00FFFFFF,&H00FFFFFF,&HFF000000,&HA6000000,0,0,0,0,100,100,-0.3,0,1,1,3,2,110,110,{self.tela['mv']},1\n"
                 "Style: K,Poppins SemiBold,118,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1\n"
