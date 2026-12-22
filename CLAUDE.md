@@ -92,3 +92,5 @@ Siga sempre o padrão aprovado em `fabiola_reels_energeticos/PADRAO_PRODUCAO.md`
   (`montagem.tela`): horizontal 854x480 na prévia e 3840x2160 no 4K, zoom bem leve (`ENQ_H`), textos na tela virtual de `textos.TELAS`, cache `_trechos_{altura}h`. Briefing não muda o formato.
   "Refazer em horizontal/vertical" no app grava `so_formato={para: n}`: a versão n reaproveita o plano anterior sem chamar a IA. Teste: `teste_formato.py`.
 - **Palavra solta do Whisper** (`montagem.realinhar_soltas`): 1ª palavra marcada segundos antes da frase, num ponto sem voz, volta pra perto dela (o vídeo abria com a pessoa se posicionando).
+- **Sombra dos textos (combinado com o editor, medida no Captions):** nuvem preta difusa, solta da letra, UMA por linha (`textos.sombra_solta`, camada 0; `BORA_SOMBRA_DY/BLUR/OP/CAMADAS`). Vale pra destaques e legenda.
+  Nunca sombra por letra (no lettering uma manchava a vizinha). O título do gancho ainda usa a sombra antiga (`SOMBRA`). Teste: `teste_sombra.py`.

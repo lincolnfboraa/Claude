@@ -34,6 +34,10 @@ def ts_srt(t):
     ms = int(round(max(t, 0) * 1000)); return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
 
 SOMBRA = '\\bord3\\3c&H000000&\\3a&H9A&\\blur7\\shad6\\4c&H000000&\\4a&H48&'
+# Sombra solta (medida no Captions): uma nuvem preta atrás da FRASE inteira, afastada pra cima e que se dissipa. Proporções do tamanho da fonte.
+# Uma sombra só por linha: antes cada letra do lettering tinha a dela, e uma manchava a vizinha.
+SOLTA = {'dy': float(os.environ.get('BORA_SOMBRA_DY', '-0.05')), 'blur': float(os.environ.get('BORA_SOMBRA_BLUR', '0.24')),
+         'op': float(os.environ.get('BORA_SOMBRA_OP', '0.72')), 'camadas': int(os.environ.get('BORA_SOMBRA_CAMADAS', '3'))}
 SH_LEG = '\\bord1\\3a&HFF&\\shad3\\4c&H000000&\\4a&H70&\\blur4'
 Y_LEG = 1920 - 345            # linha de base da legenda (zona segura do Reels)
 FUNDO_DESTAQUE = 1390         # base dos destaques: o corpo da letra e a sombra ficam acima da zona morta de baixo do Reels (y 1470); era 1478, descia até 1533
@@ -87,16 +91,23 @@ class Roteiro:
         t = next((t for t in self.tokens if t['i'] >= i), None)
         return t['s'] if t else 0.0
 
+    def sombra_solta(self, t0, t1, txt, fonte_tag, fs, sp, an, x, y, forca=1.0, entra=180, sai=140):
+        """Nuvem da linha inteira, sempre por baixo de todos os textos (camada 0)."""
+        a = int(round(255 * (1 - SOLTA['op'] * forca))); b = min(100.0, fs * SOLTA['blur']); dy = fs * SOLTA['dy']
+        for _ in range(SOLTA['camadas']):
+            self.dlg(0, t0, t1, 'K', f"{{\\an{an}\\pos({x:.0f},{y + dy:.0f})\\fad({entra},{sai}){fonte_tag}\\fs{fs}\\fsp{sp}\\1c&H000000&\\1a&H{a:02X}&\\bord0\\shad0\\blur{b:.1f}}}{txt}")
+
     def linha(self, t0, t1, txt, fonte, fs, cor, x, base_y, alinh='l', sp=0, entrada='slide'):
         w = largura(txt, fonte, fs, sp); topo = base_y - FONTES[fonte][3] * fs
+        fn = {'Poppins Bold': '\\fnPoppins\\b1', 'Inter Bold': '\\fnInter\\b1'}.get(fonte, f'\\fn{fonte}\\b0')
+        self.sombra_solta(t0, t1, txt, fn, fs, sp, {'l': 7, 'r': 9, 'c': 8}[alinh], x, topo)
         if entrada == 'pop':
             cx = {'l': x + w / 2, 'r': x - w / 2, 'c': x}[alinh]; cy = topo + fs / 2
             anim = f"\\an5\\pos({cx:.0f},{cy:.0f})\\fscx72\\fscy72\\t(0,150,\\fscx106\\fscy106)\\t(150,240,\\fscx100\\fscy100)"
         else:
             an = {'l': 7, 'r': 9, 'c': 8}[alinh]
             anim = f"\\an{an}\\move({x:.0f},{topo + 24:.0f},{x:.0f},{topo:.0f},0,180)"
-        fn = {'Poppins Bold': '\\fnPoppins\\b1', 'Inter Bold': '\\fnInter\\b1'}.get(fonte, f'\\fn{fonte}\\b0')
-        self.dlg(3, t0, t1, 'K', f"{{{anim}\\fad(110,140){fn}\\fs{fs}\\fsp{sp}\\c{cor}{SOMBRA}}}{txt}")
+        self.dlg(3, t0, t1, 'K', f"{{{anim}\\fad(110,140){fn}\\fs{fs}\\fsp{sp}\\c{cor}\\bord0\\shad0}}{txt}")
 
     def linha_letras(self, t0, t1, txt, fonte, fs, cor, x, base_y, alinh='l', sp=0, dur=0.55):
         """Lettering letra a letra (sobe com atraso aleatório, ease-out, desfoque que some), quadro a quadro."""
@@ -104,9 +115,7 @@ class Roteiro:
         esq = {'l': x, 'r': x - w, 'c': x - w / 2}[alinh]; topo = base_y - FONTES[fonte][3] * fs
         fn = {'Poppins Bold': '\\fnPoppins\\b1', 'Inter Bold': '\\fnInter\\b1'}.get(fonte, f'\\fn{fonte}\\b0')
         tag = f"{fn}\\fs{fs}\\fsp{sp}\\c{cor}"
-        def sombra(a):
-            op = 1 - a / 255; a3 = int(255 - (255 - 0x9A) * op * op); a4 = int(255 - (255 - 0x48) * op * op)
-            return f"\\1a&HFF&\\bord3\\3c&H000000&\\3a&H{a3:02X}&\\blur7\\shad6\\4c&H000000&\\4a&H{a4:02X}&"
+        self.sombra_solta(t0, t1, txt, fn, fs, sp, 7, esq, topo, entra=int(dur * 1000))     # a nuvem da frase inteira aparece junto com as letras
         Q = 1 / 30
         for i, ch in enumerate(txt):
             if ch == ' ': continue
@@ -114,10 +123,8 @@ class Roteiro:
             atraso = rnd.uniform(0, 0.16); dy = fs * (0.22 + rnd.uniform(0, 0.38)); n = int(dur / Q)
             for f in range(n):
                 p = 1 - (1 - (f + 1) / n) ** 3; a = int(max(0, 1 - p * 1.8) * 255); y = topo + dy * (1 - p); ta = t0 + atraso + f * Q
-                self.dlg(2, ta, ta + Q + 0.001, 'K', f"{{\\an7\\pos({cx:.1f},{y:.1f}){tag}{sombra(a)}}}{ch}")
                 self.dlg(4, ta, ta + Q + 0.001, 'K', f"{{\\an7\\pos({cx:.1f},{y:.1f}){tag}\\bord0\\shad0\\blur{(1 - p) * 4:.1f}\\1a&H{a:02X}&}}{ch}")
             tf = t0 + atraso + n * Q
-            self.dlg(2, tf, t1, 'K', f"{{\\an7\\pos({cx:.1f},{topo:.1f})\\fad(0,140){tag}{sombra(0)}}}{ch}")
             self.dlg(4, tf, t1, 'K', f"{{\\an7\\pos({cx:.1f},{topo:.1f})\\fad(0,140){tag}\\bord0\\shad0}}{ch}")
 
     def destaque(self, d):
@@ -140,7 +147,7 @@ class Roteiro:
             if not txt: continue
             grande = ln['papel'] == 'grande'
             if est in ('serifa', 'palavra_solta') and grande: f, sp, alvo, fsm = 'Merriweather Black Italic', -2, 770, 230
-            elif est == 'lettering': f, sp, alvo, fsm = ('Inter Bold', -8, 860, 240) if grande else ('Inter', -3, 0, 96)
+            elif est == 'lettering': f, sp, alvo, fsm = ('Inter Bold', -4, 860, 240) if grande else ('Inter', -3, 0, 96)
             else: f, sp, alvo, fsm = ('Poppins Black', -4, 720, 330) if grande else ('Poppins SemiBold', -1, 0, 118)
             fs = ajusta_fs(txt, f, alvo, sp, fsm) if grande else fsm
             if not grande and largura(txt, f, fs, sp) > 860: fs = ajusta_fs(txt, f, 860, sp, fs)
@@ -299,7 +306,8 @@ class Roteiro:
     def gravar(self, base):
         for b in self.blocos:
             if not b.get('oculto'):
-                self.dlg(2, b['s'], b['e'], 'Sub', f"{{\\blur5\\c{self.BR}}}{b['txt'].translate(LIMPA)}")
+                self.dlg(2, b['s'], b['e'], 'Sub', f"{{\\bord0\\shad0\\c{self.BR}}}{b['txt'].translate(LIMPA)}")
+                self.sombra_solta(b['s'], b['e'], b['txt'].translate(LIMPA), '\\fnPoppins SemiBold\\b0', 88, -0.3, 2, self.cx, self.tela['H'] - self.tela['mv'], forca=0.6, entra=0, sai=0)
         head = (f"[Script Info]\nScriptType: v4.00+\nPlayResX: {self.tela['W']}\nPlayResY: {self.tela['H']}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\n"
                 "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
                 f"Style: Sub,Poppins SemiBold,88,&H00FFFFFF,&H00FFFFFF,&HFF000000,&HA6000000,0,0,0,0,100,100,-0.3,0,1,1,3,2,110,110,{self.tela['mv']},1\n"

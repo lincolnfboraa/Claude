@@ -250,9 +250,9 @@ def preparar(p, etapa, sb, correcao=None):
         pronto = os.path.join(pasta, f'plano_v{n}.json')
         if os.path.exists(pronto):                     # retomada: reaproveita o plano já pago desta versão
             pl = json.load(open(pronto))
-        elif anterior and not correcao and (meta.get('so_formato') or {}).get('para') == n:      # só trocar o formato: mesma edição aprovada, sem chamar a IA de novo
+        elif anterior and not correcao and (meta.get('so_formato') or {}).get('para') == n:      # só trocar o formato (ou renderizar de novo com o motor novo): mesma edição, sem chamar a IA
             pl = json.loads(json.dumps(anterior)); pl['nao_feito'] = ''
-            pl['resumo'] = f"Mesma edição da v{n - 1}, agora em {'horizontal (16:9)' if meta.get('formato') == 'horizontal' else 'vertical (9:16)'}."
+            pl['resumo'] = (meta.get('so_formato') or {}).get('resumo') or f"Mesma edição da v{n - 1}, agora em {'horizontal (16:9)' if meta.get('formato') == 'horizontal' else 'vertical (9:16)'}."
         else:
             import plano as plano_ia                   # só o VPS precisa da IA; o render externo não
             g = meta.get('gancho') or {}; exata, ideia = gancho_texto(g.get('frase'))

@@ -221,7 +221,7 @@ def realinhar_soltas(pw, env, hop=0.02):
 
 def pecas(plano, arquivos, palavras, pasta):
     """Plano -> peças [(arquivo_idx, frame_ini, frame_fim, quadro)] e palavras no tempo do vídeo montado."""
-    G = indice_global(palavras); out, tokens, t_out, envs, certas = [], [], 0.0, {}, {}
+    G = indice_global(palavras); out, tokens, t_out, envs, certas, onde = [], [], 0.0, {}, {}, []
     corr = {int(c['palavra']): c['texto'] for c in plano.get('correcoes', []) if str(c.get('palavra', '')).isdigit() or isinstance(c.get('palavra'), int)}
     for sg in plano['segmentos']:
         g0, g1 = max(0, int(sg['palavra_inicio'])), min(len(G) - 1, int(sg['palavra_fim']))
@@ -230,6 +230,7 @@ def pecas(plano, arquivos, palavras, pasta):
         if ai not in envs: envs[ai] = envelope(wav16(arquivos[ai], os.path.join(pasta, f'audio_{ai + 1:02d}.wav'))); certas[ai] = realinhar_soltas(palavras[ai], envs[ai])
         pw = certas[ai]
         a = borda_inicio(envs[ai], pw[k0]['s']); b = borda_fim(envs[ai], pw[k1]['e'])
+        achadas = set()
         for x, y in tirar_pausas(a, b, envs[ai], pw[k0:k1 + 1]):
             fa, fb = round(x * FPS), round(y * FPS)
             for pai, pfa, pfb, _q in out:                    # a folga das bordas nunca repete som já usado ('vvocê'): corta na emenda
@@ -240,10 +241,19 @@ def pecas(plano, arquivos, palavras, pasta):
             for k in range(k0, k1 + 1):
                 w = pw[k]
                 if x - 0.02 <= w['s'] < y:
-                    g = g0 + (k - k0)
+                    g = g0 + (k - k0); achadas.add(k)
                     tokens.append({'tok': corr.get(g, w['w']), 's': round(t_out + w['s'] - x, 3), 'e': round(t_out + min(w['e'], y) - x, 3), 'i': g})
             out.append((ai, fa, fb, sg.get('quadro', 'medio')))
-            t_out += (fb - fa) / FPS
+            onde.append((t_out, ai, x, y)); t_out += (fb - fa) / FPS
+        # palavra da emenda: o som dela ficou no fim da peça anterior (ou começou um tiquinho antes desta) e a legenda a perdia ('dos temas [que] vocês')
+        for k in range(k0, k1 + 1):
+            if k in achadas: continue
+            w = pw[k]; meio = (w['s'] + w['e']) / 2
+            p = next((p for p in reversed(onde) if p[1] == ai and p[2] <= meio < p[3]), None)
+            if p:
+                g = g0 + (k - k0); s_ = p[0] + max(w['s'], p[2]) - p[2]
+                tokens.append({'tok': corr.get(g, w['w']), 's': round(s_, 3), 'e': round(p[0] + min(w['e'], p[3]) - p[2], 3), 'i': g})
+    tokens.sort(key=lambda t: t['s'])
     return out, tokens, round(t_out, 3)
 
 def duracao(video):
