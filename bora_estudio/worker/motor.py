@@ -605,6 +605,10 @@ def salvar_pausa(pid, n, pasta, meta, nomes, papeis, pal, arqs, mapa, rot, limia
                            'segundos_estimados': rot.get('segundos')}
     m2[f'diagnostico_v{n}'] = diagnostico(nomes, papeis, pal, arqs, mapa, rot, limiar, meta)
     m2[f'fora_v{n}'] = [{**f, 'palavras': _palavras_do(pal, f['palavra_inicio'], f['palavra_fim'])} for f in fora_do_roteiro(mapa, rot)]
+    try:                                                              # registra se o mapa teve a análise visual do Gemini (pra comparar pré e pós)
+        vg = os.path.join(pasta, 'visao_gemini.json')
+        if os.path.exists(vg): v_ = json.load(open(vg)); m2['visao_gemini'] = {'modelo': v_.get('modelo'), 'takes': len(v_.get('takes') or {})}
+    except Exception: pass
     m2['aprovacao'] = {'versao': n, 'estado': 'aguardando', 'desde': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
     m2['andamento'] = 'Aguardando a sua aprovação do roteiro'; m2['progresso'] = None
     sb('PATCH', f'/rest/v1/projetos?id=eq.{pid}', {'original_meta': m2})
@@ -626,8 +630,19 @@ def tres_etapas(meta, n, pasta, pal, nomes, papeis, arqs, cliente, dna, regras, 
     arq_mapa = os.path.join(pasta, 'mapa.json')
     if os.path.exists(arq_mapa): mapa = json.load(open(arq_mapa))
     else:
+        visao = None
+        try:                                                  # os 'olhos': o Gemini assiste a cópias 480p dos takes (desligado por padrão; falhou, segue só com o Claude)
+            import gemini
+            if gemini.ligado():
+                etapa('Etapa 1: assistindo aos vídeos (Gemini)', 24)
+                visao = gemini.analisar_projeto(arqs, nomes, papeis, pal, pasta)
+                if visao:
+                    etapas.CUSTO.extend(visao['usos']); json.dump(visao, open(os.path.join(pasta, 'visao_gemini.json'), 'w'), ensure_ascii=False, indent=1)
+        except Exception as e:
+            print('gemini: análise visual ignorada:', str(e)[:200], flush=True)
         etapa('Etapa 1: estudando os originais (mapa)', 26)
-        mapa = etapas.mapear(pal, nomes, papeis, cliente, dna, regras, briefing, falas, brolls, marcas_texto(meta, nomes, pal))
+        mapa = etapas.mapear(pal, nomes, papeis, cliente, dna, regras, briefing, falas, brolls,
+                             marcas_texto(meta, nomes, pal) + (('\n\n' + gemini.texto_para_mapa(visao)) if visao else ''))
         etapas.quem_pelo_som(mapa, pal, f0, plano_ia.VOZES['limiar'])
         json.dump(mapa, open(arq_mapa, 'w'), ensure_ascii=False, indent=1)
     # bastidores dos takes de fala viram COBERTURA possível: a imagem cobre um trecho fraco (tremido, mal enquadrado) e a voz continua por baixo
