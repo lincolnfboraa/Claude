@@ -362,7 +362,7 @@ const fotoDe=v=>{const k=(v.media||{}).capa;return k&&CAPAS[k]?CAPAS[k].u:null};
 const carregarPerfil=id=>cli(id);
 async function recarregar(){await carregarTudo();render()}
 const ST={ok:['Aprovado','ok'],wait:['Para revisar','wait'],run:['Em produção','run']};
-const S={anexos:{},ajTxt:'',cores:null,arquivos:[],stack:[{v:'inicio'}],tab:'inicio',sugerir:true,novaCli:null,telasP:{},abaLeg:'estilo',hero:null,det:null,pedAb:null,frE:null,vdG:false,briefing:'',coresAbertas:false,gancho:{template:'ia',frase:''},sfx:'tic',capaF:{},sel:{},selIni:{},modo:{tipo:'completa'},formato:'vertical',corrRot:{},rotAberto:null,rastAberto:null,restaurar:{},baseAj:{},q4k:'alta',bib:null,bibGrupo:'Todos',bibAud:{},bibImg:{}};
+const S={anexos:{},ajTxt:'',cores:null,arquivos:[],stack:[{v:'inicio'}],tab:'inicio',sugerir:true,novaCli:null,telasP:{},abaLeg:'estilo',hero:null,det:null,pedAb:null,diag:null,frE:null,vdG:false,briefing:'',coresAbertas:false,gancho:{template:'ia',frase:''},sfx:'tic',capaF:{},sel:{},selIni:{},modo:{tipo:'completa'},formato:'vertical',corrRot:{},rotAberto:null,rastAberto:null,restaurar:{},baseAj:{},q4k:'alta',bib:null,bibGrupo:'Todos',bibAud:{},bibImg:{}};
 const $=s=>document.querySelector(s), cli=id=>DB.clientes.find(c=>c.id===id);
 const todos=()=>DB.clientes.flatMap(c=>c.projetos.map(p=>(p.cli=c.id,p)));
 const vid=id=>todos().find(v=>v.id===id), vatual=v=>v.versoes[v.versoes.length-1]||{};
@@ -490,21 +490,19 @@ const V={
   ${S.modo.tipo==='resumir'?`<div class="tls"><span>Até</span><input id="modoseg" type="number" min="10" max="300" value="${S.modo.segundos||45}" style="max-width:90px"><span>segundos</span></div>`:''}
   <small style="display:block;opacity:.7;margin:4px 0 8px">${{completa:'Usa os melhores momentos do material; o tamanho sai da história.',limpar:'Mantém todas as falas na ordem gravada; só tira pausas, erros e repetições.',resumir:'Mantém gancho e desfecho e corta o que pesa menos até o limite.'}[S.modo.tipo]}</small>
   ${blocoGancho(c)}
-  ${blocoSfx()}
-  <h3 class="rot">Cores do texto</h3>
-  <button class="dobra" data-cores>${S.coresAbertas?'Legenda e destaques':'Padrão do DNA'}<span class="bolas"><i style="background:${S.cores.leg}"></i><i style="background:${S.cores.dest}"></i></span></button>
-  ${S.coresAbertas?`<div class="cores"><div class="amostra"><span style="color:${S.cores.leg}">uma frase da legenda</span><em style="color:${S.cores.dest}">destaque</em></div>
+  <button class="dobra" style="margin-top:20px" data-cores>Título, sons e cores<span class="seta">${S.coresAbertas?'⌃':'›'}</span></button>
+  <p class="nota">Opcional aqui. Você escolhe tudo junto com o roteiro, antes da primeira prévia.</p>
+  ${S.coresAbertas?`${blocoTpls(c)}${blocoSfx()}<h3 class="rot">Cores do texto</h3><div class="cores" style="margin-top:0;padding-top:16px;border-radius:20px"><div class="amostra"><span style="color:${S.cores.leg}">uma frase da legenda</span><em style="color:${S.cores.dest}">destaque</em></div>
    <small style="color:var(--sub)">Legenda</small>${corOpts('leg',c)}<small style="color:var(--sub)">Palavras em destaque${c.texto.destaque?'':' · o DNA ainda não define'}</small>${corOpts('dest',c)}</div>`:''}
   <div id="upwrap" class="rodape"><button class="pill pri full" data-iniciar>Enviar projeto${SV(I.seta)}</button></div>`},
  etapa(id,k){return telaEtapa(id,k)},
- video(id){const v=vid(id),c=cli(v.cli),a=vatual(v),m=v.media||{};if(v.st==='wait')return painel(id);const semFinal=v.st==='ok'&&!a.final&&!m.final_pronto;
+ video(id){const v=vid(id),c=cli(v.cli),a=vatual(v),m=v.media||{};if(v.st==='wait'||pre(id))return painel(id);const semFinal=v.st==='ok'&&!a.final&&!m.final_pronto;
   return `<header class="top">${voltar(c.nome.split(' ')[0])}<span class="tt">${esc(v.tema)}</span><button class="icb" data-versoes="${id}" aria-label="Versões">${SV(I.historico)}</button></header>
   <h1 class="titulo">${v.st==='run'?'Em produção':'Projeto aprovado'}</h1>
   <p class="apoio">${v.st==='run'?'O editor está trabalhando nesta versão.':a.final||m.final_pronto?'Final pronto pra baixar.':'O 4K está sendo gerado a partir dos originais.'}</p>
   <div class="player" id="vid">${capa(v)}${a.previa?`<button class="play" data-play="${v.id}" aria-label="Reproduzir">${SV(I.play)}</button>`:''}
    <div class="leg"><b>${esc(v.tema)} · v${a.n||1}</b><span>${esc(v.dur)}</span></div></div>
   ${m.aviso?`<div class="aviso"><b>Atenção</b>${esc(m.aviso)}</div>`:''}
-  ${m.aprovacao&&m.aprovacao.estado==='aguardando'?blocoAprovacao(id,m):''}
   ${v.st==='run'||semFinal?`<div class="produzindo">${anel(pct(v),64)}<span class="tx"><b>${esc(fase(v))}</b><small>${/^Erro/.test(fase(v))?'O editor não vai repetir sozinho':pct(v)!=null?(esc(detalhe(v))||'O app atualiza sozinho'):'Aguardando a vez na fila do editor'}</small></span></div>${/^Erro/.test(fase(v))?`<button class="pill full" style="margin-top:12px" data-tentar="${v.id}">${SV(I.refaz)}Tentar de novo</button>`:''}`:''}
   ${semFinal?`<button class="pill full" style="margin-top:16px" data-reabrir="${id}">${SV(I.refaz)}Pedir ajuste antes do 4K</button>`:''}
   ${m['validacao_v'+a.n]?listaVerif('Verificação da v'+a.n,m['validacao_v'+a.n]):''}
@@ -551,7 +549,7 @@ function blocoRastreio(id,n,r,pode){const t=r.tempos||{},fora=(r.trechos||[]).fi
  return `<h3 class="rot">O que entrou e o que saiu</h3><div class="lst">
  <button class="ln" data-rastab="${id}"><span class="tx"><b style="font-size:14px">${f(t.material_s)} s de fala gravada · prévia com ${f(t.previa_s)} s</b><small style="white-space:normal">${f(t.tirado_roteiro_s)} s ficaram de fora pela história · ${f(t.tirado_pausas_s)} s de pausas cortadas · ${fora.length} trecho(s) bons não usados</small></span><span class="seta">${ab?'⌃':'›'}</span></button>
  ${ab?(r.trechos||[]).map((x,k)=>`<div class="ln"><span style="width:22px;text-align:center;font-weight:700;color:${x.na_previa!=null?'var(--ok)':'var(--faint)'}">${x.na_previa!=null?'✓':'·'}</span><span class="tx"><b style="font-size:13px">${esc(x.arquivo||'')} ${fmtT(x.inicio_s)} a ${fmtT(x.fim_s)}${x.quem?' · '+esc(x.quem):''}${x.emocao==='alta'?' · emoção alta':''}</b><small style="white-space:normal;opacity:1;color:inherit">"${esc((x.texto||'').slice(0,140))}"</small><small style="white-space:normal">${x.na_previa!=null?'Na prévia aos '+String(x.na_previa).replace('.',',')+' s':'Saiu no '+(et[x.saiu_em]||x.saiu_em)+': '+esc(x.motivo||'')}</small>${x.na_previa==null&&pode?((S.restaurar[id]||[]).some(y=>y.k===k)?`<small style="color:var(--ok)">Vai voltar no próximo ajuste</small>`:`<button class="pill sm" style="margin-top:6px" data-restaura="${id}:${n}:${k}">Restaurar fala</button>`):''}</span></div>`).join(''):''}</div>`}
-function aprLista(id,m){const n=m.aprovacao.versao;if(!S.apr)S.apr={};if(!S.apr[id]||S.apr[id].n!==n){const r=m['roteiro_v'+n]||{};S.apr[id]={n,partes:(r.partes||[]).map(x=>({...x,_i0:x.palavra_inicio,_f0:x.palavra_fim,_txt0:x.texto,_ini_s0:x.inicio_s,_fim_s0:x.fim_s})),edit:null,modo:'fim',fora:(m['fora_v'+n]||[]).map(x=>({...x,_i0:x.palavra_inicio,_f0:x.palavra_fim,_txt0:x.texto})),clip:null}}return S.apr[id]}
+function aprLista(id,m){const n=m.aprovacao.versao;if(!S.apr)S.apr={};if(!S.apr[id]||S.apr[id].n!==n){const r=m['roteiro_v'+n]||{};S.apr[id]={n,partes:(r.partes||[]).map(x=>({...x,_i0:x.palavra_inicio,_f0:x.palavra_fim,_txt0:x.texto,_ini_s0:x.inicio_s,_fim_s0:x.fim_s})),edit:null,modo:'fim',fora:(m['fora_v'+n]||[]).map(x=>({...x,_i0:x.palavra_inicio,_f0:x.palavra_fim,_txt0:x.texto})),clip:null};if(pre(id)&&ras(id).apr)Object.assign(S.apr[id],JSON.parse(ras(id).apr))}return S.apr[id]}
 function aprPal(x){if(Array.isArray(x.palavras)&&x.palavras.length===x._f0-x._i0+1)return x.palavras;const w=String(x._txt0||x.texto||'').split(/\s+/).filter(Boolean);return w.length===x._f0-x._i0+1?w:null}
 function aprTexto(id,k,x,E){const w=aprPal(x);if(!w)return '<small style="color:var(--warn);display:block;margin-top:6px">Não consigo separar esta fala por palavra. Peça a correção depois da prévia.</small>';const G=E.graf||{},s=E.pal;
  return `<div style="margin-top:8px"><small style="display:block;margin:6px 0">Toque na palavra escrita errada. Muda só o texto na tela, a voz continua igual.</small>
@@ -573,27 +571,24 @@ function blocoAprovacao(id,m){const E=aprLista(id,m),d=m['diagnostico_v'+E.n]||{
  const chk=(b,t)=>`<span style="color:${b?'var(--ok)':'var(--warn)'}">${b?'✓':'✗'} ${t}</span>`,val=r.validacao||{};
  const tot=E.partes.reduce((a,x)=>a+Math.max(0,(x.fim_s||0)-(x.inicio_s||0)),0);
  const parte=(x,k,fora)=>`<div class="ln" style="display:block"><span class="tx"><b style="font-size:13px">${fora?'':(k+1)+'. '}${PAPEL[x.papel]||x.papel||'Trecho'} · ${esc(x.arquivo||'')} ${fmtT(x.inicio_s)} a ${fmtT(x.fim_s)}${x.quem?' · '+esc(x.quem):''}</b>
-   <small style="white-space:normal;opacity:1;color:inherit">"${esc(x.texto||'')}"</small>${x.cena_antes_s?`<small style="white-space:normal;color:var(--beige)">Entra antes: ${String(x.cena_antes_s).replace('.',',')} s de cena sem fala</small>`:''}${x.motivo?`<small style="white-space:normal">Por quê: ${esc(x.motivo)}</small>`:''}${x.obs_imagem?`<small style="white-space:normal">Imagem: ${esc(x.obs_imagem)}</small>`:''}</span>
+   <small style="white-space:normal;opacity:1;color:inherit">"${esc(x.texto||'')}"</small>${x.cena_antes_s?`<small style="white-space:normal;color:var(--beige)">Entra antes: ${String(x.cena_antes_s).replace('.',',')} s de cena sem fala</small>`:''}${x.motivo?`<small style="white-space:normal">Por quê: ${esc(x.motivo)}</small>`:''}${x.obs_imagem?`<small style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">Imagem: ${esc(x.obs_imagem)}</small>`:''}</span>
    <div class="chips" style="margin-top:6px"><button class="chip" data-aprplay="${id}:${fora?'f':'p'}${k}">Ver no original</button>
    ${fora?`<button class="chip" data-aprres="${id}:${k}">Restaurar</button>`:`<button class="chip" data-aprcut="${id}:${k}">${E.edit===k&&E.modo!=='txt'?'Fechar ajuste':'Ajustar corte'}</button><button class="chip" data-aprtxt="${id}:${k}">${E.edit===k&&E.modo==='txt'?'Fechar correção':'Corrigir legenda'}</button>${livre&&k>0&&x.papel!=='gancho'?`<button class="chip" data-aprgan="${id}:${k}">Virar gancho</button>`:''}<button class="chip" data-aprrm="${id}:${k}">Remover</button>${livre&&k>0?`<button class="chip" data-aprmv="${id}:${k}:-1">Subir</button>`:''}${livre&&k<E.partes.length-1?`<button class="chip" data-aprmv="${id}:${k}:1">Descer</button>`:''}`}</div>
    ${!fora&&E.edit===k?aprEditor(id,k,x,E):''}
    ${E.clip&&E.clip.k===(fora?'f':'p')+k?`<div id="aprv">${E.clip.erro?`<small style="color:var(--warn)">${esc(E.clip.erro)}</small>`:E.clip.url?`<video src="${E.clip.url}" controls autoplay playsinline style="width:100%;margin-top:6px;border-radius:10px"></video>`:'<small>Carregando o trecho do original…</small>'}</div>`:''}</div>`;
- return `<h3 class="rot">Aprove o roteiro antes de editar</h3>
- <div class="aviso"><b>Nada foi renderizado ainda</b>Confira a análise e as falas. Só depois da sua aprovação o editor monta o plano e o vídeo.</div>
- <div class="lst"><div class="ln" style="display:block"><span class="tx"><b style="font-size:14px">Diagnóstico</b>
+ return `<div class="lst">
+ <div class="ln" style="display:block"><span class="tx"><b style="font-size:14px">${esc(r.ideia_central||'Roteiro')}</b>
+  <small style="white-space:normal">${E.partes.length} falas · cerca de ${Math.round(tot)} s de fala · ${chk(val.abertura_respondida,'abertura respondida')} · ${chk(val.ligacao_entre_falas,'falas ligadas')} · ${chk(val.fechamento_conclui,'fechamento conclui')}</small>
+  ${[...(r.problemas||[]),...(d.avisos||[])].map(x=>`<small style="white-space:normal;color:var(--warn)">! ${esc(x)}</small>`).join('')}</span></div>
+ ${E.partes.map((x,k)=>parte(x,k,false)).join('')}
+ ${E.fora.length?`<div class="ln"><span class="tx"><b style="font-size:14px">Ficou de fora (pode restaurar)</b></span></div>${E.fora.map((x,k)=>parte(x,k,true)).join('')}`:''}</div>
+ <button class="dobra" style="margin-top:16px" data-diag="${id}">Análise do material<span class="seta">${S.diag===id?'⌃':'›'}</span></button>${S.diag===id?`<div class="lst" style="margin-top:10px"><div class="ln" style="display:block"><span class="tx">
   ${d.tema?`<small style="white-space:normal">Tema: ${esc(d.tema)}</small>`:''}
   ${(d.ideias_centrais||[]).length?`<small style="white-space:normal">Ideias: ${d.ideias_centrais.map(esc).join(' · ')}</small>`:''}
   ${(d.arquivos||[]).map(a=>`<small style="white-space:normal">${esc(a.nome)} · ${a.duracao_s!=null?Math.round(a.duracao_s)+' s':''} · ${a.palavras} palavras · ${a.papel==='ambiente'?'ambiente':'fala'}</small>`).join('')}
   ${Object.keys(d.trechos_por_papel||{}).length?`<small style="white-space:normal">Trechos: ${Object.entries(d.trechos_por_papel).map(([k,v])=>v+' '+k).join(' · ')}</small>`:''}
-  ${(d.avisos||[]).map(x=>`<small style="white-space:normal;color:var(--warn)">! ${esc(x)}</small>`).join('')}
-  ${d.aviso_identidade?`<small style="white-space:normal">${esc(d.aviso_identidade)}</small>`:''}</span></div>
- <div class="ln" style="display:block"><span class="tx"><b style="font-size:14px">${esc(r.ideia_central||'Roteiro')}</b>
-  <small style="white-space:normal">${E.partes.length} falas · cerca de ${Math.round(tot)} s de fala · ${chk(val.abertura_respondida,'abertura respondida')} · ${chk(val.ligacao_entre_falas,'falas ligadas')} · ${chk(val.fechamento_conclui,'fechamento conclui')}</small>
-  ${(r.problemas||[]).map(x=>`<small style="white-space:normal;color:var(--warn)">! ${esc(x)}</small>`).join('')}</span></div>
- ${E.partes.map((x,k)=>parte(x,k,false)).join('')}
- ${E.fora.length?`<div class="ln"><span class="tx"><b style="font-size:14px">Ficou de fora (pode restaurar)</b></span></div>${E.fora.map((x,k)=>parte(x,k,true)).join('')}`:''}</div>
- <button class="pill full" style="margin-top:14px" data-aprok="${id}" ${E.partes.length?'':'disabled'}>${SV(I.ok)}Aprovar roteiro e seguir pro plano</button>
- <small style="display:block;opacity:.6;margin:6px 0 14px">Se quiser outra história, peça o ajuste depois da prévia. Aqui você confirma, corrige a legenda, remove, restaura ou reordena.</small>`}
+  ${d.aviso_identidade?`<small style="white-space:normal">${esc(d.aviso_identidade)}</small>`:''}</span></div></div>`:''}
+ <p class="nota">Se quiser outra história, peça o ajuste depois da prévia.</p>`}
 function blocoRoteiro(id,n,r,custo,pode){const corr=(S.corrRot[id]||{}),aberto=S.rotAberto===id;
  const val=r.validacao||{},chk=(b,t)=>`<span style="color:${b?'var(--ok)':'var(--warn)'}">${b?'✓':'✗'} ${t}</span>`;
  const tk=custo?(custo.etapas||[]).reduce((a,e)=>a+(e.entrada||0)+(e.saida||0),0):0;
@@ -638,7 +633,8 @@ function blocoSfx(){return `<h3 class="rot">Efeitos sonoros</h3><div class="chip
 function blocoGancho(c){const g=S.gancho;
  return `<h3 class="rot">Gancho</h3><textarea id="gfrase" rows="2" placeholder="Título do gancho, exatamente como deve aparecer (opcional). Vazio: a IA cria. Ideias e observações vão no briefing.">${esc(g.frase||'')}</textarea>
   <div class="chips">${GANCHOS.map((x,i)=>`<button class="chip" data-gsug="${i}">${esc(x)}</button>`).join('')}</div>
-  <div class="tpls">${TPLS.map(([k,n])=>`<button class="tpl ${g.template===k?'on':''}" data-gtpl="${k}"><span class="mini">${miniTpl(k)}</span>${n}</button>`).join('')}</div>
+`}
+function blocoTpls(c){const g=S.gancho;return `<h3 class="rot">Título</h3><div class="tpls">${TPLS.map(([k,n])=>`<button class="tpl ${g.template===k?'on':''}" data-gtpl="${k}"><span class="mini">${miniTpl(k)}</span>${n}</button>`).join('')}</div>
   ${g.template==='caixa'?`<small style="color:var(--sub)">Cor da caixa</small>${corOpts('caixa',c)}`:''}`}
 function corOpts(k,c){const atual=S.cores[k]||'#1E2A47',ops=[...new Set(['#FFFFFF',...c.paleta.cores])];
  return `<div class="opts">${ops.map(x=>`<button class="op ${x.toLowerCase()===atual.toLowerCase()?'on':''}" style="background:${x}" data-cor="${k}:${x}" aria-label="Cor ${x}"></button>`).join('')}
@@ -729,6 +725,8 @@ function sheetSug(c){return `<div class="grab"></div><div class="sh"><button dat
 
 /* ---------- revisão por etapas: painel + passo a passo. Os ajustes ficam num rascunho (neste aparelho) e viram UMA versão no final ---------- */
 const ETAPAS=[['corte','Corte'],['legenda','Legenda'],['som','Som'],['final','Final']];
+const ETPRE=[['roteiro','Roteiro'],...ETAPAS.slice(1)];                       // antes da v1: o roteiro espera aprovação e o resto já fica escolhido
+const pre=id=>{const v=vid(id),a=v&&(v.media||{}).aprovacao;return !!a&&a.estado==='aguardando'&&v.st==='run'},etapasDe=id=>pre(id)?ETPRE:ETAPAS;
 const ESTILOS=[['cascata','Cascata'],['empilhado','Empilhado'],['manuscrito','Manuscrito'],['foco','Foco'],['pop','Pop'],['serifa','Serifa'],['lettering','Lettering']];
 const VARIADO=['cascata','empilhado','manuscrito','foco'],CLASSICO=['pop','serifa','lettering'];
 const TITS=[['ia','Segue os destaques',''],['manuscrito','Manuscrito','t_manuscrito'],['cascata','Cascata','t_cascata'],['premium','Premium','t_premium'],['caixa','Caixa','t_caixa'],['impacto','Impacto','t_impacto'],['nenhum','Sem título','nenhum']];
@@ -736,12 +734,14 @@ const VOLS=[['baixo','Baixo'],['medio','Médio'],['alto','Alto']],ABAS=[['estilo
 const lista=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' e '+a[a.length-1];
 let RASC={};try{RASC=JSON.parse(localStorage.getItem('bora_rascunhos')||'{}')}catch(e){}
 function guardaR(){try{localStorage.setItem('bora_rascunhos',JSON.stringify(RASC))}catch(e){}}
-function ras(id){const n=vatual(vid(id)).n;if(!RASC[id]||RASC[id].n!==n)RASC[id]={n,ok:{},m:{},graf:{},txt:''};return RASC[id]}
+function ras(id){const n=pre(id)?'roteiro '+(vid(id).media.aprovacao.desde||''):vatual(vid(id)).n;if(!RASC[id]||RASC[id].n!==n)RASC[id]={n,ok:{},m:{},graf:{},txt:''};return RASC[id]}
+/* o que foi mexido no roteiro também fica no rascunho; mexeu depois de aprovar, a etapa volta a pedir o seu ok */
+function guardaApr(id){const E=S.apr&&S.apr[id];if(!E||!pre(id))return;const r=ras(id),j=JSON.stringify({partes:E.partes,fora:E.fora,graf:E.graf||{}});if(r.apr&&r.apr!==j)r.ok.roteiro=false;if(r.apr!==j){r.apr=j;guardaR()}}
 const etId=()=>S.stack[S.stack.length-1].v.split(':')[1],etK=()=>S.stack[S.stack.length-1].v.split(':')[2];
 /* o que a versão de agora tem */
 function agora(id){const v=vid(id),m=v.media||{},n=vatual(v).n,t=m.textos,x=cli(v.cli).texto,cc=v.cores||{},g=m.gancho||{},T=(m['telas_v'+n]||{}).titulo;
  return {est:Array.isArray(t)?t.filter(k=>k!=='nenhum'):t==='nenhum'?[]:t==='classico'?CLASSICO:ESTILOS.some(k=>k[0]===t)?[t]:VARIADO,tpl:g.template||'ia',
-  rotulo:(T?T.rotulo:m.rotulo)||'',tema:(T?T.tema:'')||'',pergunta:(T?T.pergunta:g.frase||m.pergunta)||'',
+  rotulo:(T?T.rotulo:m.rotulo)||'',tema:(T?T.tema:'')||'',pergunta:(T?T.pergunta:pre(id)?'':g.frase||m.pergunta)||'',
   leg:cc.leg||x.legenda||'#FFFFFF',dest:cc.dest||x.destaque||'#FFFFFF',caixa:cc.caixa||x.caixa||'#1E2A47',sfx:m.sfx||'',vol:m.sfx_vol||'medio',fmt:m.formato||'vertical',cena:cenaAtual(m,n)}}
 const val=(id,k)=>k in ras(id).m?ras(id).m[k]:agora(id)[k];
 const igual=(a,b)=>Array.isArray(a)?a.length===b.length&&a.every(x=>b.includes(x)):typeof a==='string'?a.toLowerCase()===String(b).toLowerCase():a===b;
@@ -766,14 +766,26 @@ function mudancas(id){const v=vid(id),r=ras(id),M=r.m,o=[],p=(e,t,d,ia)=>o.push(
  if('fmt' in M)p('final','Formato '+M.fmt,'fmt');if(S.capaF[id])p('final','Capa final: '+S.capaF[id].name,'capaF');
  return o}
 function desfaz(id,d){const r=ras(id);d.split(',').forEach(k=>{if(k==='txt')r.txt='';else if(k==='graf')r.graf={};else if(['sel','corrRot','restaurar','baseAj','anexos','capaF'].includes(k)){delete S[k][id];if(k==='sel')delete S.selIni[id]}else delete r.m[k]});guardaR()}
-function resumoEt(id,k){const mu=mudancas(id).filter(x=>x.e===k);if(mu.length)return mu.map(x=>x.t).join(' · ');const a=agora(id),m=vid(id).media||{};
+function resumoPre(id,k){const m=vid(id).media||{};if(k==='roteiro'){const E=aprLista(id,m);return `${E.partes.length} falas, cerca de ${Math.round(E.partes.reduce((a,x)=>a+Math.max(0,(x.fim_s||0)-(x.inicio_s||0)),0))} s`+(Object.keys(E.graf||{}).length?' · legenda corrigida':'')}
+ if(k==='legenda'){const e=val(id,'est'),t=val(id,'tpl'),x=val(id,'tema')||val(id,'pergunta')||(m.gancho||{}).frase;return (e.length?'Destaques: '+nomeEst(e):'Só legenda')+(t==='nenhum'?' · sem título':x?` · título "${frasePal(x)}"`:' · a IA cria o título')}
+ if(k==='som')return somNome(val(id,'sfx')).replace(/^./,x=>x.toUpperCase())+(val(id,'sfx')&&val(id,'vol')!=='medio'?' · volume '+VOLS.find(x=>x[0]===val(id,'vol'))[1].toLowerCase():'');
+ return (val(id,'fmt')==='horizontal'?'Horizontal 16:9':'Vertical 9:16')+(S.capaF[id]||(m.anexos||[]).some(x=>x.capa_final)?' · com capa final':' · sem capa final')}
+function resumoEt(id,k){if(pre(id))return resumoPre(id,k);const mu=mudancas(id).filter(x=>x.e===k);if(mu.length)return mu.map(x=>x.t).join(' · ');const a=agora(id),m=vid(id).media||{};
  if(k==='corte')return 'Falas, ordem e a abertura do vídeo';
  if(k==='legenda')return (a.est.length?'Destaques: '+nomeEst(a.est):'Só legenda')+(a.tpl==='nenhum'?' · sem título':a.tema||a.pergunta?` · título "${frasePal(a.tema||a.pergunta)}"`:'');
  if(k==='som')return somNome(a.sfx).replace(/^./,x=>x.toUpperCase());
  return (a.fmt==='horizontal'?'Horizontal 16:9':'Vertical 9:16')+((m.anexos||[]).some(x=>x.capa_final)?' · com capa final':' · sem capa final')}
 const topoRev=(id,volta)=>{const v=vid(id);return `<header class="top">${voltar(volta)}<span class="tt" style="opacity:1">${esc(v.tema)} · v${vatual(v).n}</span><button class="icb" data-versoes="${id}" aria-label="Versões">${SV(I.historico)}</button></header>`};
 const quadroVd=(id,cl)=>`<div class="vdm ${cl||''}" data-vd="${id}"><button class="vdp" data-vdplay aria-label="Tocar ou pausar"></button><span class="vdt">${SV(I.play)}<b>0:00</b></span><button class="vdx" data-vdgrande aria-label="Ver o quadro inteiro">${SV(S.vdG?'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>':'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button></div>`;
-function painel(id){const v=vid(id),c=cli(v.cli),a=vatual(v),m=v.media||{},r=ras(id),mu=mudancas(id),falta=ETAPAS.filter(([k])=>!r.ok[k]),prox=falta[0],f=fotoDe(v),ruins=(m['validacao_v'+a.n]||[]).filter(x=>x.ok===false);
+function painelPre(id){const v=vid(id),c=cli(v.cli),m=v.media||{},r=ras(id),falta=ETPRE.filter(([k])=>!r.ok[k]),prox=falta[0],f=fotoDe(v);
+ return `${topoRev(id,c.nome.split(' ')[0])}
+ <div class="${f?'heroet':''}">${f?`<div class="hv"><img src="${f}" alt=""></div>`:''}<div class="htx"><h1 class="titulo">${falta.length===1?'Tudo pronto pra gerar a v1':'O roteiro chegou'}</h1><p class="apoio">${falta.length===1?'A prévia já sai com as suas escolhas.':'Aprove o roteiro e já deixe legenda e som escolhidos. A v1 sai do seu jeito.'}</p></div></div>
+ ${m.aviso?`<div class="aviso"><b>Atenção</b>${esc(m.aviso)}</div>`:''}
+ <div class="lst ets">${ETPRE.map(([k,n],i)=>{const ok=r.ok[k];return `<button class="ln" data-ete="${k}"><i class="nu ${ok?'ok':''}">${ok?'✓':i+1}</i><span class="tx"><b>${n}</b><small>${esc(resumoPre(id,k))}</small></span><span class="tg ${ok?'ok':''}">${ok?'Aprovado':k==='final'?'Gerar':'Ver'}</span></button>`}).join('')}</div>
+ ${r.ok.roteiro&&prox[0]!=='final'?`<button class="lk" data-ete="final">O resto está bom assim? Gerar a v1</button>`:''}
+ <button class="dobra" style="margin-top:16px" data-det="${id}">Detalhes do projeto<span class="seta">${S.det===id?'⌃':'›'}</span></button>${S.det===id?rodapeProjeto(id):''}
+ <div class="rodape"><button class="pill pri full" data-ete="${prox[0]}">${prox[0]==='final'?'Conferir e gerar a v1':(Object.values(r.ok).some(Boolean)?'Continuar: ':'Começar: ')+prox[1]}${SV(I.seta)}</button></div>`}
+function painel(id){if(pre(id))return painelPre(id);const v=vid(id),c=cli(v.cli),a=vatual(v),m=v.media||{},r=ras(id),mu=mudancas(id),falta=ETAPAS.filter(([k])=>!r.ok[k]),prox=falta[0],f=fotoDe(v),ruins=(m['validacao_v'+a.n]||[]).filter(x=>x.ok===false);
  return `${topoRev(id,c.nome.split(' ')[0])}
  ${S.hero===id?quadroVd(id,'todo'):`<div class="heroet"><button class="hv" data-hero="${id}" aria-label="Assistir à prévia">${f?`<img src="${f}" alt="">`:''}<span>${SV(I.play)}${esc(v.dur)}</span></button>`}
   <div class="${S.hero===id?'':'htx'}"><h1 class="titulo">${falta.length===1?'Falta só conferir e gerar':`Falta ver ${falta.length} etapas`}</h1><p class="apoio">${mu.length?`${mu.length} ${mu.length>1?'mudanças guardadas':'mudança guardada'}. Tudo entra numa versão só.`:'Abra na ordem que quiser. O que já está bom é só aprovar.'}</p></div>${S.hero===id?'':'</div>'}
@@ -784,15 +796,20 @@ function painel(id){const v=vid(id),c=cli(v.cli),a=vatual(v),m=v.media||{},r=ras
  <button class="dobra" style="margin-top:16px" data-det="${id}">Detalhes desta versão<span class="seta">${S.det===id?'⌃':'›'}</span></button>
  ${S.det===id?`${m['validacao_v'+a.n]?listaVerif('Verificação da v'+a.n,m['validacao_v'+a.n]):''}${m['marcas_v'+a.n]?blocoMarcasPrevia(m['marcas_v'+a.n]):''}${a.previa?blocoNotas(id,a.n,m):''}${rodapeProjeto(id)}`:''}
  <div class="rodape"><button class="pill pri full" data-ete="${prox[0]}">${prox[0]==='final'?(mu.length?`Conferir e gerar a v${a.n+1}`:'Conferir e gerar o 4K'):Object.keys(r.ok).length?'Continuar: '+prox[1]:'Começar: '+prox[1]}${SV(I.seta)}</button></div>`}
-function telaEtapa(id,k){const v=vid(id);if(!v||v.st!=='wait')return `<header class="top">${voltar()}<span></span></header><p class="vazio">Esta versão já saiu da revisão.</p>`;
- const r=ras(id),mu=mudancas(id),i=ETAPAS.findIndex(x=>x[0]===k),n=vatual(v).n;
- const pe=k!=='final'?`<button class="pill pri" data-etok="${k}">Aprovar ${ETAPAS[i][1].toLowerCase()}</button>`:mu.length?`<button class="pill pri" data-gerar="${id}">Gerar a v${n+1}${SV(I.seta)}</button>`:`<button class="pill pri" data-aprova4k="${id}">Aprovar e gerar 4K${SV(I.seta)}</button>`;
- return `${topoRev(id,'Etapas')}<div class="pss">${ETAPAS.map(([e,nm])=>`<button class="${e===k?'on':r.ok[e]?'ok':''}" data-ete="${e}">${r.ok[e]&&e!==k?'✓ ':''}${nm}</button>`).join('')}</div>
- ${quadroVd(id,(S.vdG?'todo':'')+(k==='legenda'&&S.abaLeg==='frases'&&!S.vdG?' cola':''))}
- ${{corte:etCorte,legenda:etLegenda,som:etSom,final:etFinal}[k](id)}
+function telaEtapa(id,k){const v=vid(id);const P=v&&pre(id),EP=v?etapasDe(id):ETAPAS;if(P&&k==='corte')k='roteiro';if(!v||(v.st!=='wait'&&!P))return `<header class="top">${voltar()}<span></span></header><p class="vazio">Esta versão já saiu da revisão.</p>`;
+ const r=ras(id),mu=mudancas(id),i=EP.findIndex(x=>x[0]===k),n=vatual(v).n;
+ const pe=k!=='final'?`<button class="pill pri" data-etok="${k}">Aprovar ${EP[i][1].toLowerCase()}</button>`:P?(r.ok.roteiro?`<button class="pill pri" data-gerarv1="${id}">Gerar a v1${SV(I.seta)}</button>`:`<button class="pill pri" data-ete="roteiro">Falta o roteiro${SV(I.seta)}</button>`):mu.length?`<button class="pill pri" data-gerar="${id}">Gerar a v${n+1}${SV(I.seta)}</button>`:`<button class="pill pri" data-aprova4k="${id}">Aprovar e gerar 4K${SV(I.seta)}</button>`;
+ return `${topoRev(id,'Etapas')}<div class="pss">${EP.map(([e,nm])=>`<button class="${e===k?'on':r.ok[e]?'ok':''}" data-ete="${e}">${r.ok[e]&&e!==k?'✓ ':''}${nm}</button>`).join('')}</div>
+ ${P?'':quadroVd(id,(S.vdG?'todo':'')+(k==='legenda'&&S.abaLeg==='frases'&&!S.vdG?' cola':''))}
+ ${{roteiro:etRoteiro,corte:etCorte,legenda:etLegenda,som:etSom,final:P?etFinalPre:etFinal}[k](id)}
  <div class="rodape dois"><button class="pill" data-etvolta>Voltar</button>${pe}</div>`}
 const cab=(t,s)=>`<h1 class="titulo" style="font-size:26px;margin-top:18px">${t}</h1><p class="apoio" style="margin-bottom:14px;max-width:none">${s}</p>`;
 const fic=(k,x,n,on)=>`<button class="chip ${on?'on':''}" data-etv="${k}:${x}">${n}</button>`;
+const etRoteiro=id=>cab('Roteiro','Nada foi renderizado ainda. Confira as falas, tire, reordene ou corrija a legenda.')+blocoAprovacao(id,vid(id).media||{});
+function etFinalPre(id){const m=vid(id).media||{},r=ras(id),fmt=val(id,'fmt');
+ return `${cab('Conferir e gerar a v1','A prévia já sai com tudo isso. Depois dela ainda dá pra mudar.')}
+ <div class="lst">${ETPRE.slice(0,3).map(([k,nm],i)=>`<button class="ln" data-ete="${k}"><i class="nu ${r.ok[k]?'ok':''}">${r.ok[k]?'✓':i+1}</i><span class="tx"><b>${nm}</b><small style="white-space:normal">${esc(resumoPre(id,k))}</small></span><span class="lkk">Mudar</span></button>`).join('')}</div>
+ <h3 class="rot">Formato</h3><div class="chips">${FMTS.map(([k,nm])=>fic('fmt',k,nm,fmt===k)).join('')}</div>${blocoCapaFinal(id,m)}`}
 function etCorte(id){const v=vid(id),m=v.media||{},a=vatual(v),r=ras(id),cena=val(id,'cena'),ab=S.pedAb===id||mudancas(id).some(x=>x.e==='corte'&&x.ia);
  return `${cab('Corte','Assista e veja se as falas e a ordem estão boas.')}
  <h3 class="rot">Cena antes da primeira fala</h3><div class="chips">${[...new Set([0,2,3,4,5,6,8,cena,agora(id).cena])].sort((x,y)=>x-y).map(k=>fic('cena',k,k?String(k).replace('.',',')+' s':'Sem cena',k===cena)).join('')}</div>
@@ -807,15 +824,15 @@ function etCorte(id){const v=vid(id),m=v.media||{},a=vatual(v),r=ras(id),cena=va
   <label class="pill sm" style="cursor:pointer">${SV(I.clipe)}Anexar<input type="file" id="anx" data-proj="${id}" accept="image/*,video/*" multiple hidden></label></div>
  <button class="ln" data-sw style="padding:16px 2px"><span class="tx"><b>Sugerir pro DNA</b><small>Depois da aprovação, o pedido vira sugestão no DNA de ${esc(cli(v.cli).nome)}. Só vira regra se você confirmar.</small></span><span class="sw ${S.sugerir?'':'off'}"></span></button>`:''}`}
 const cartao=(d,on,img,n)=>`<button class="cart ${on?'on':''}" ${d}><span class="im">${img?`<img src="estilos/${img}.jpg" alt="" loading="lazy">`:'<em>Automático</em>'}</span><b>${n}</b><i>${on?'✓':''}</i></button>`;
-function etLegenda(id){const aba=S.abaLeg||'estilo',est=val(id,'est'),tpl=val(id,'tpl'),v=vid(id),c=cli(v.cli);
+function etLegenda(id){const P=pre(id),abas=P?ABAS.filter(x=>x[0]!=='frases'):ABAS,aba=abas.some(x=>x[0]===S.abaLeg)?S.abaLeg:'estilo',frG=((vid(id).media||{}).gancho||{}).frase,est=val(id,'est'),tpl=val(id,'tpl'),v=vid(id),c=cli(v.cli);
  return `${cab('Legenda','Tudo que aparece escrito no vídeo.')}
- <div class="seg">${ABAS.map(([k,n])=>`<button class="${aba===k?'on':''}" data-abaleg="${k}">${n}</button>`).join('')}</div>
+ <div class="seg" style="grid-template-columns:repeat(${abas.length},1fr)">${abas.map(([k,n])=>`<button class="${aba===k?'on':''}" data-abaleg="${k}">${n}</button>`).join('')}</div>
  ${aba==='estilo'?`<p class="nota" style="margin:14px 2px 10px">Marque um ou vários. Com mais de um, o vídeo reveza entre eles.</p>
   <div class="carts">${cartao('data-etest="nenhum"',!est.length,'nenhum','Só legenda')}${ESTILOS.map(([k,n])=>cartao(`data-etest="${k}"`,est.includes(k),k,n)).join('')}</div>
   <div class="chips" style="margin-top:14px"><button class="chip ${igual(est,VARIADO)?'on':''}" data-etest="variado">Variado (mistura quatro)</button><button class="chip ${est.length===ESTILOS.length?'on':''}" data-etest="todos">Todos</button></div>
   ${!est.length?`<p class="nota">Fica só a legenda correndo, sem palavra em destaque${tpl==='nenhum'?' e sem título. Se quiser o título, ligue na aba Título':', e o título continua'}.</p>`:''}`
  :aba==='titulo'?`<div class="carts" style="margin-top:14px">${TITS.map(([k,n,i])=>cartao(`data-etv="tpl:${k}"`,tpl===k,i,n)).join('')}</div>
-  ${tpl==='nenhum'?'':`<h3 class="rot">Texto do título</h3><div class="lst">${(/^(caixa|impacto)$/.test(tpl)?[['pergunta','Frase'],['tema','Palavra em destaque'],['rotulo','Linha pequena']]:[['rotulo','Linha de cima'],['tema','Palavra principal'],['pergunta','Linha de baixo']]).map(([k,n])=>`<label class="ln cp"><small>${n}</small><input class="fld" data-ett="${k}" value="${esc(val(id,k))}" placeholder="${k==='tema'&&!agora(id).tema?'Igual ao de agora':'Vazio'}" autocomplete="off"></label>`).join('')}</div>`}`
+  ${tpl==='nenhum'?'':`<h3 class="rot">Texto do título</h3><div class="lst">${(/^(caixa|impacto)$/.test(tpl)?[['pergunta','Frase'],['tema','Palavra em destaque'],['rotulo','Linha pequena']]:[['rotulo','Linha de cima'],['tema','Palavra principal'],['pergunta','Linha de baixo']]).map(([k,n])=>`<label class="ln cp"><small>${n}</small><input class="fld" data-ett="${k}" value="${esc(val(id,k))}" placeholder="${P?(k==='pergunta'&&frG?esc(frasePal(frG)):'A IA cria'):k==='tema'&&!agora(id).tema?'Igual ao de agora':'Vazio'}" autocomplete="off"></label>`).join('')}</div>${P?'<p class="nota">O que você deixar vazio, a IA cria a partir do roteiro.</p>':''}`}`
  :aba==='frases'?abaFrases(id)
  :`<div class="amostra" style="margin-top:16px"><span style="color:${val(id,'leg')}">uma frase da legenda</span><em style="color:${val(id,'dest')}">destaque</em></div>
   ${[['leg','Legenda'],['dest','Palavra em destaque'],...(tpl==='caixa'?[['caixa','Caixa do título']]:[])].map(([k,n])=>`<h3 class="rot">${n}</h3>${corEt(id,k,c)}`).join('')}`}`}
@@ -858,13 +875,14 @@ async function ouvirSom(id){const ctx=S.ac=S.ac||new (window.AudioContext||windo
   return {b,ini:Math.max(0,ini/b.sampleRate-.004),seg,v:alvo/(pico||1)}};
  const toca=(x,t)=>{if(!x)return;const s=ctx.createBufferSource(),v=ctx.createGain(),k=Math.max(ctx.currentTime+.05,t0)+t;s.buffer=x.b;v.gain.setValueAtTime(Math.min(1,x.v*g),k);v.gain.setValueAtTime(Math.min(1,x.v*g),k+x.seg*.7);v.gain.linearRampToValueAtTime(0,k+x.seg);s.connect(v).connect(ctx.destination);s.start(k,x.ini,x.seg)};
  const [tc,ti,wh]=await Promise.all([pega(e.tecla||e.tic,.12,.32),pega(e.tic,.07,.5),val(id,'sfx')==='tic'?null:pega(e.whoosh,1.2,.4)]);toca(tc,0);toca(tc,.2);toca(tc,.4);toca(ti,.66);toca(wh,1.2)}
-function etFinal(id){const v=vid(id),m=v.media||{},mu=mudancas(id),ia=mu.some(x=>x.ia),n=vatual(v).n,fmt=val(id,'fmt'),temCapa=(m.anexos||[]).some(x=>x.capa_final);
+function blocoCapaFinal(id,m){const temCapa=(m.anexos||[]).some(x=>x.capa_final);return `<h3 class="rot">Capa final (CRM e RQE)</h3><div class="anx">${S.capaF[id]?`<span class="anxi">${SV(I.clipe)}<b>${esc(S.capaF[id].name)}</b><button data-rmcapa="${id}" aria-label="Remover">✕</button></span>`:temCapa?`<span class="anxi">${SV(I.ok)}<b>Já tem uma neste projeto</b></span>`:''}
+  <label class="pill sm" style="cursor:pointer">${SV(I.clipe)}${temCapa||S.capaF[id]?'Trocar':'Anexar'}<input type="file" id="capaf" data-proj="${id}" accept="image/*" hidden></label></div>`}
+function etFinal(id){const v=vid(id),m=v.media||{},mu=mudancas(id),ia=mu.some(x=>x.ia),n=vatual(v).n,fmt=val(id,'fmt');
  return `${cab(mu.length?`Conferir e gerar a v${n+1}`:'Conferir e gerar o 4K',mu.length?(ia?'Tudo entra numa versão só. O pedido nas falas usa a IA.':'Tudo entra numa versão só, sem gastar IA.'):'Nada pra mudar. O 4K sai dos originais, igual à prévia.')}
  <div class="lst">${ETAPAS.slice(0,3).map(([k,nm],i)=>`<button class="ln" data-ete="${k}"><i class="nu ${ras(id).ok[k]?'ok':''}">${ras(id).ok[k]?'✓':i+1}</i><span class="tx"><b>${nm}</b><small style="white-space:normal">${esc(mu.some(x=>x.e===k)?resumoEt(id,k):'Sem mudança')}</small></span><span class="lkk">Mudar</span></button>`).join('')}</div>
  ${mu.length?`<h3 class="rot">O que vai mudar</h3><div class="lst">${mu.map(x=>`<div class="ln"><span class="tx"><b style="font-size:14px;white-space:normal">${esc(x.t)}</b>${x.ia?'<small>Usa a IA</small>':''}</span><button class="bpick" data-etdes="${x.d}">Desfazer</button></div>`).join('')}</div>`:''}
  <h3 class="rot">Formato</h3><div class="chips">${FMTS.map(([k,nm])=>fic('fmt',k,nm,fmt===k)).join('')}</div>
- <h3 class="rot">Capa final (CRM e RQE)</h3><div class="anx">${S.capaF[id]?`<span class="anxi">${SV(I.clipe)}<b>${esc(S.capaF[id].name)}</b><button data-rmcapa="${id}" aria-label="Remover">✕</button></span>`:temCapa?`<span class="anxi">${SV(I.ok)}<b>Já tem uma neste projeto</b></span>`:''}
-  <label class="pill sm" style="cursor:pointer">${SV(I.clipe)}${temCapa||S.capaF[id]?'Trocar':'Anexar'}<input type="file" id="capaf" data-proj="${id}" accept="image/*" hidden></label></div>
+ ${blocoCapaFinal(id,m)}
  ${mu.length?'':blocoQ4k()}`}
 /* gera a versão com tudo que mudou: sem IA quando dá (so_formato); com pedido nas falas, passa pela IA e os textos entram por cima do plano dela (pedido_telas) */
 async function enviarAnexos(id){const v=vid(id),capa=S.capaF[id],fs=[...(S.anexos[id]||[]),...(capa?[capa]:[])].filter(f=>!f.enviado);if(!fs.length)return;
@@ -872,16 +890,16 @@ async function enviarAnexos(id){const v=vid(id),capa=S.capaF[id],fs=[...(S.anexo
  const tok=(await sb.auth.getSession()).data.session.access_token;
  const r=await fetch(`${EDITOR}/anexo/${v.id}/fim`,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({versao:vatual(v).n,arquivos:fs.map(x=>({nome:x.name,tamanho:x.size,...(x===capa?{capa_final:true}:{})}))})});
  if(!r.ok)throw new Error((await r.json()).erro||'anexos não chegaram');delete S.anexos[id];delete S.capaF[id]}
-function montarPedido(m,id){const v=vid(id),a=vatual(v),r=ras(id),M=r.m,mu=mudancas(id),ia=mu.some(x=>x.ia),n=a.n+1,A=agora(id),ped={para:n},txt=['rotulo','tema','pergunta'].some(k=>k in M);
+function montarPedido(m,id){const v=vid(id),a=vatual(v),P=pre(id),r=ras(id),M=r.m,mu=mudancas(id),ia=mu.some(x=>x.ia),n=P?a.n:a.n+1,A=agora(id),ped={para:n},txt=['rotulo','tema','pergunta'].some(k=>k in M);
  if('est' in M){m.textos=M.est.length?M.est:'nenhum';ped.textos=m.textos}
- if(txt)ped.titulo=Object.fromEntries(['rotulo','tema','pergunta'].map(k=>[k,(k in M?M[k]:A[k]).trim()]));
- if('tpl' in M||txt){m.gancho={...(m.gancho||{}),template:'tpl' in M?M.tpl:A.tpl};if(txt)delete m.gancho.frase}
+ if(txt){const f=['rotulo','tema','pergunta'].map(k=>[k,(k in M?M[k]:A[k]).trim()]).filter(x=>!P||x[1]);if(f.length)ped.titulo=Object.fromEntries(f)}      // antes da v1, campo vazio = a IA cria
+ if('tpl' in M||txt){m.gancho={...(m.gancho||{}),template:'tpl' in M?M.tpl:A.tpl};if(P?ped.titulo&&ped.titulo.pergunta:txt)delete m.gancho.frase}
  if(['leg','dest','caixa'].some(k=>k in M))ped.cores=true;
  if('sfx' in M){if(M.sfx)m.sfx=M.sfx;else delete m.sfx}if('vol' in M)m.sfx_vol=M.vol;if('fmt' in M)m.formato=M.fmt;
  const gf=Object.entries(r.graf).map(([g,c])=>({palavra:+g,arquivo:c.arquivo,de:c.de,tela:c.tela,para:c.para,versao:n,...(c.para?{}:{apagar:true})}));if(gf.length)m.grafia=[...(m.grafia||[]),...gf];
  if(Object.keys(ped).length>1)m.pedido_telas=ped;else delete m.pedido_telas;
  const t=mu.filter(x=>!x.ia).map(x=>x.t).join('; ');
- if(!ia){const k='roteiro_v'+a.n;m.so_formato={para:n,resumo:`Mesma edição da v${a.n}. ${t}.`,...('cena' in M?{cenas:[{parte:0,antes_s:M.cena,depois_s:0}]}:{})};
+ if(!ia&&!P){const k='roteiro_v'+a.n;m.so_formato={para:n,resumo:`Mesma edição da v${a.n}. ${t}.`,...('cena' in M?{cenas:[{parte:0,antes_s:M.cena,depois_s:0}]}:{})};
   if(m[k]&&(m[k].partes||[]).length)m['roteiro_v'+n]='cena' in M?{...m[k],partes:m[k].partes.map((p,i)=>i?p:{...p,cena_antes_s:M.cena,cena_depois_s:0})}:m[k]}
  return {m,ia,n,t}}
 async function gerarVersao(id){const v=vid(id),a=vatual(v),M=ras(id).m,A=agora(id);
@@ -895,6 +913,14 @@ async function gerarVersao(id){const v=vid(id),a=vatual(v),M=ras(id).m,A=agora(i
  await q(sb.from('versoes').update({feedback:t+', mantendo a mesma edição.',status:'ajuste',sugerir_dna:false}).eq('id',a.id));
  await q(sb.from('versoes').insert({projeto_id:id,numero:n,status:'editando',resumo:t}));
  await q(sb.from('projetos').update({status:'editando'}).eq('id',id));delete RASC[id];guardaR();S.stack=S.stack.filter(x=>!x.v.startsWith('etapa'));await recarregar();toast('A v'+n+' entrou na fila')}
+/* aprova o roteiro e manda as escolhas juntas: o plano e a v1 já nascem com elas */
+async function gerarV1(id){const v=vid(id),E=aprLista(id,v.media||{}),M=ras(id).m,temCapa=!!S.capaF[id];await enviarAnexos(id);if(temCapa)S.capaF[id]={name:'nova',enviado:1};
+ const {data,error}=await sb.from('projetos').select('original_meta').eq('id',id).single();if(error)throw error;const {m}=montarPedido({...(data.original_meta||{})},id);
+ m['roteiro_aprovado_v'+E.n]=E.partes.map(x=>({palavra_inicio:x.palavra_inicio,palavra_fim:x.palavra_fim,de_inicio:x._i0!=null?x._i0:x.palavra_inicio,de_fim:x._f0!=null?x._f0:x.palavra_fim,papel:x.papel,cena_antes_s:x.palavra_inicio===(x._i0!=null?x._i0:x.palavra_inicio)?+x.cena_antes_s||0:0}));
+ const gf=Object.entries(E.graf||{}).map(([g,c])=>({palavra:+g,arquivo:c.arquivo,de:c.de,para:c.para,versao:E.n}));if(gf.length)m.grafia=[...(m.grafia||[]),...gf];
+ m.aprovacao={...(m.aprovacao||{}),estado:'aprovado',em:new Date().toISOString()};m.andamento='Na fila do editor';m.progresso=null;m.andamento_versao=null;
+ const cor=['leg','dest','caixa'].some(k=>k in M)?{cores_texto:{leg:val(id,'leg'),dest:val(id,'dest'),caixa:val(id,'caixa')}}:{};
+ await q(sb.from('projetos').update({original_meta:m,...cor}).eq('id',id));delete S.capaF[id];delete S.apr[id];delete RASC[id];guardaR();S.stack=S.stack.filter(x=>!x.v.startsWith('etapa'));await recarregar();toast('Aprovado. O editor já está montando a v1')}
 async function aprovar4k(id){const v=vid(id),{data}=await sb.from('projetos').select('original_meta').eq('id',id).single(),mq=(data&&data.original_meta)||{};mq.qualidade_4k=S.q4k;
  await q(sb.from('projetos').update({original_meta:mq}).eq('id',id));await q(sb.rpc('aprovar_projeto',{p_projeto:id}));delete RASC[id];guardaR();S.stack=S.stack.filter(x=>!x.v.startsWith('etapa'));await recarregar();toast('Aprovado. O 4K sai dos originais');
  const c=cli(v.cli);if(c.sugestoes.length)setTimeout(()=>sheet(sheetSug(c)),500)}
@@ -912,8 +938,8 @@ function tocaTrecho(a,b){const el=VD.el;if(!el)return;el.currentTime=Math.max(0,
 function abreEtapa(id,k){S.frE=null;const t=S.stack[S.stack.length-1];if(t.v.startsWith('etapa')){t.v=`etapa:${id}:${k}`;render()}else{S.stack.push({v:`etapa:${id}:${k}`});render('push')}}
 function cliqueEtapas(d,b){const id=etId();
  if(d.ete){abreEtapa(id,d.ete);return 1}
- if('etvolta' in d){const i=ETAPAS.findIndex(x=>x[0]===etK());if(i>0)abreEtapa(id,ETAPAS[i-1][0]);else{S.stack.pop();render('pop')}return 1}
- if(d.etok){const r=ras(id);if($('#frtxt'))salvaFrase(id,S.frE,$('#frtxt').value);r.ok[d.etok]=true;guardaR();abreEtapa(id,(ETAPAS.find(([k])=>!r.ok[k])||ETAPAS[3])[0]);return 1}
+ if('etvolta' in d){const L=etapasDe(id),i=L.findIndex(x=>x[0]===etK());if(i>0)abreEtapa(id,L[i-1][0]);else{S.stack.pop();render('pop')}return 1}
+ if(d.etok){const r=ras(id),L=etapasDe(id);if($('#grafv')){toast('Salve ou cancele a palavra que você está corrigindo');return 1}if($('#frtxt'))salvaFrase(id,S.frE,$('#frtxt').value);r.ok[d.etok]=true;guardaR();abreEtapa(id,(L.find(([k])=>!r.ok[k])||L[3])[0]);return 1}
  if(d.etv){const i=d.etv.indexOf(':'),k=d.etv.slice(0,i),x=d.etv.slice(i+1);poe(id,k,k==='cena'?+x:x);ras(id).ok[etK()]=false;reRender();return 1}
  if(d.etest){let e=[...val(id,'est')],k=d.etest;if(k==='nenhum')e=[];else if(k==='variado')e=[...VARIADO];else if(k==='todos')e=ESTILOS.map(x=>x[0]);else if(e.includes(k)){if(e.length===1){toast('Deixe um marcado ou escolha Só legenda');return 1}e=e.filter(x=>x!==k)}else e=ESTILOS.map(x=>x[0]).filter(x=>x===k||e.includes(x));
   const antes=val(id,'est').length;poe(id,'est',e);if(!e.length&&antes)poe(id,'tpl','nenhum');else if(e.length&&!antes&&val(id,'tpl')==='nenhum')poe(id,'tpl',agora(id).tpl==='nenhum'?'ia':agora(id).tpl);ras(id).ok.legenda=false;reRender();return 1}
@@ -923,6 +949,7 @@ function cliqueEtapas(d,b){const id=etId();
  if(d.frvolta){const r=ras(id),g=+d.frvolta,x=(vid(id).media.grafia||[]).filter(y=>y.palavra===g&&!y.para).pop();if(r.graf[g])delete r.graf[g];else r.graf[g]={arquivo:x.arquivo,de:'',tela:'',para:x.de};guardaR();reRender();return 1}
  if(d.telasre){delete S.telasP[id];reRender();return 1}
  if(d.etdes){desfaz(id,d.etdes);reRender();return 1}
+ if(d.diag){S.diag=S.diag===d.diag?null:d.diag;reRender();return 1}
  if(d.pedab){S.pedAb=S.pedAb===id?null:id;reRender();return 1}
  if(d.det){S.det=S.det===d.det?null:d.det;reRender();return 1}
  if(d.hero){S.hero=d.hero;VD.toca=1;reRender();if(VD.el&&VD.el.src){VD.toca=0;VD.el.play().catch(()=>{})}return 1}
@@ -930,6 +957,7 @@ function cliqueEtapas(d,b){const id=etId();
  if('vdgrande' in d){if(S.hero&&!etK()){S.hero=null;if(VD.el)VD.el.pause()}else S.vdG=!S.vdG;reRender();return 1}
  if(d.ouvir){b.disabled=true;ouvirSom(id).catch(e=>toast('Não consegui tocar: '+e.message)).then(()=>{b.disabled=false});return 1}
  if(d.gerar){if($('#frtxt'))return 1;b.disabled=true;gerarVersao(d.gerar).catch(e=>{b.disabled=false;toast('Não enviou: '+e.message)});return 1}
+ if(d.gerarv1){b.disabled=true;gerarV1(d.gerarv1).catch(e=>{b.disabled=false;toast('Não enviou: '+e.message)});return 1}
  if(d.aprova4k){b.disabled=true;aprovar4k(d.aprova4k).catch(e=>{b.disabled=false;toast('Não aprovou: '+e.message)});return 1}
  return 0}
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset||{};if(d.ett){poe(etId(),d.ett,t.value);ras(etId()).ok.legenda=false;guardaR()}else if(d.ajp){ras(d.ajp).txt=t.value;ras(d.ajp).ok.corte=false;guardaR()}});
@@ -950,7 +978,7 @@ function render(anim){const st=$('#stack'),top=S.stack[S.stack.length-1],[name,.
 function sheet(html){$('#sheet').innerHTML=html;$('#sheet').classList.add('on');$('#dim').classList.add('on')}
 function close(){$('#sheet').classList.remove('on');$('#dim').classList.remove('on')}
 function reSheet(){const sc=$('#sheet').scrollTop;$('#sheet').innerHTML=sheetEditar();$('#sheet').scrollTop=sc}
-function reRender(){const el=$('#stack').lastElementChild,sc=el?el.scrollTop:0;render();const n=$('#stack').lastElementChild;if(n)n.scrollTop=sc}
+function reRender(){if(etK()==='roteiro')guardaApr(etId());const el=$('#stack').lastElementChild,sc=el?el.scrollTop:0;render();const n=$('#stack').lastElementChild;if(n)n.scrollTop=sc}
 function medirThumbs(){document.querySelectorAll('.th video').forEach(vd=>{vd.onloadedmetadata=()=>{const f=S.arquivos[+vd.dataset.i];if(!f)return;const d=Math.round(vd.duration||0);
  f._dur=Math.floor(d/60)+':'+String(d%60).padStart(2,'0');const e=$('#du'+vd.dataset.i);if(e)e.textContent=f._dur}})}
 function decidirGlobal(ref){const[id,i]=ref.split(':'),c=cli(id),sg=c.sugestoes[+i];if(!sg)return;
@@ -1059,11 +1087,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if
  else if(d.aprres){const[id,k]=d.aprres.split(':'),E=S.apr[id],x=E.fora.splice(+k,1)[0];E.clip=null;
   E.edit=null;const pos=E.partes.findIndex(y=>y.palavra_inicio>x.palavra_inicio&&y.arquivo===x.arquivo);if(pos<0)E.partes.push(x);else E.partes.splice(pos,0,x);reRender()}
  else if(d.aprmv){const[id,k,dir]=d.aprmv.split(':'),E=S.apr[id],i=+k,j=i+ +dir;if(j<0||j>=E.partes.length)return;E.clip=null;E.edit=null;[E.partes[i],E.partes[j]]=[E.partes[j],E.partes[i]];reRender()}
- else if(d.aprok){if($('#grafv'))return toast('Salve ou cancele a palavra que você está corrigindo');(async()=>{try{const id=d.aprok,E=S.apr[id],{data}=await sb.from('projetos').select('original_meta').eq('id',id).single(),m={...(data.original_meta||{})};
-   m['roteiro_aprovado_v'+E.n]=E.partes.map(x=>({palavra_inicio:x.palavra_inicio,palavra_fim:x.palavra_fim,de_inicio:x._i0!=null?x._i0:x.palavra_inicio,de_fim:x._f0!=null?x._f0:x.palavra_fim,papel:x.papel,cena_antes_s:x.palavra_inicio===(x._i0!=null?x._i0:x.palavra_inicio)?+x.cena_antes_s||0:0}));
-   const gf=Object.entries(E.graf||{}).map(([g,c])=>({palavra:+g,arquivo:c.arquivo,de:c.de,para:c.para,versao:E.n}));if(gf.length)m.grafia=[...(m.grafia||[]),...gf];
-   m.aprovacao={...(m.aprovacao||{}),estado:'aprovado',em:new Date().toISOString()};m.andamento='Na fila do editor';m.progresso=null;m.andamento_versao=null;
-   await q(sb.from('projetos').update({original_meta:m}).eq('id',id));delete S.apr[id];await recarregar();toast('Roteiro aprovado. O editor segue pro plano')}catch(e){toast('Não consegui aprovar: '+e.message)}})()}
  else if(d.rotab){S.rotAberto=S.rotAberto===d.rotab?null:d.rotab;reRender()}
  else if(d.corr){const[id,k]=d.corr.split(':');(S.corrRot[id]=S.corrRot[id]||{})[k]='';reRender()}
  else if(d.corrrm){const[id,k]=d.corrrm.split(':');delete S.corrRot[id][k];reRender()}
