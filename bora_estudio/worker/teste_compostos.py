@@ -22,7 +22,7 @@ print('ok composições dentro da área segura')
 r, n = roteiro(casos[0][1]); r.destaque({'estilo': 'cascata', 'palavra_inicio': 0, 'palavra_fim': n - 1, 'linhas': casos[0][1]})
 ini = {}
 for e in r.ev:
-    if e.startswith('Dialogue: 0'): continue
+    if e.startswith(('Dialogue: 0', 'Dialogue: 7')): continue      # sombra e cedilha entrelaçada não contam como entrada
     c = e.split(',', 9); t = re.sub(r'\{[^}]*\}', '', c[9]); ini.setdefault(t, c[1])
 assert ini['esse'] < ini['inchaço'] < ini['depois da praia'], ini            # cada parte entra quando é falada
 print('ok entra junto com a fala')
@@ -63,7 +63,7 @@ print('ok encaixe das letras e movimento')
 # linha de apoio: mesma distância da palavra principal, com ou sem cedilha/perna no caminho
 def distancia(P, g, b):
     k = next(p for p in P if p['txt'] == g); P = [{**p, 'y': p['y'] - k['y']} for p in P]; k = {**k, 'y': 0.0}; L_ = [p for p in P if p['txt'] in b]; assert len(L_) == len(b), [p['txt'] for p in P]
-    K = textos.desenho([k], -300, -900, 1700, 2100); M = textos.desenho(L_, -300, -900, 1700, 2100); assert not (K & M).any(), (g, b)
+    K = textos.desenho([k], -300, -900, 1700, 2100); M = textos.desenho([textos.despida(p) for p in L_], -300, -900, 1700, 2100); assert not (K & M).any(), (g, b)
     return (M.any(1).argmax() * 2 - 900) - k['y']
 ds = [distancia(r._monta('empilhado', a, g, b, [0] * len(a.split()), 0, [0], 0), g, [b]) for a, g, b in (('cuide do', 'coração', 'todo dia'), ('beba mais', 'água', 'no verão'), ('isso não é', 'normal', 'de jeito nenhum'), ('corte o', 'queijo', 'do jantar'), ('meça a', 'pressão', 'hoje'))]
 for m, tema, perg in (('manuscrito', 'Inchaço', 'A culpa é da água de coco?'), ('cascata', 'Inchaço', 'A culpa é da água de coco?'), ('manuscrito', 'Rim e coração', 'Um cuida do outro'), ('cascata', 'Pressão alta', 'O que muda nas festas?')):
@@ -71,3 +71,18 @@ for m, tema, perg in (('manuscrito', 'Inchaço', 'A culpa é da água de coco?')
     r2.titulo({'rotulo': 'SAÚDE', 'tema': tema, 'pergunta': perg}, 5, m); ds.append(distancia(pego[0], tema, [perg]))
 assert all(8 <= x <= 24 for x in ds), ds
 print('ok linha de apoio colada, distâncias:', [round(float(x)) for x in ds])
+
+# o corpo da palavra principal encosta na linha de cima: acento, til e pingo não empurram, e nenhuma haste tapa demais uma letra (regra do editor)
+def corpo(est, a, g):
+    P = r._monta(est, a, g, '', [0] * len(a.split()), 0, [], 0); k = next(p for p in P if p['txt'] == g); cima = [p for p in P if p is not k]; base = max(p['y'] for p in cima)
+    vao = k['y'] + textos.tinta('x', k['f'], k['fs'])[1] - base; U = textos.desenho(cima, -500, -900, 2100, 2000); K = textos.desenho([textos.despida(k)], -500, -900, 2100, 2000)
+    return vao, (U & K).sum() / U.sum()
+for est in ('empilhado', 'cascata', 'foco'):
+    v = {g: corpo(est, 'cuide do', g) for g in ('coração', 'pressão', 'açúcar', 'nervosa')}; assert max(x[0] for x in v.values()) - min(x[0] for x in v.values()) <= 3 and all(0 <= x[0] <= 14 for x in v.values()), (est, v)
+    for a, g in (('beba mais', 'líquido'), ('isso não faz', 'diferença'), ('a culpa não é da', 'água de coco'), ('esse', 'estilo'), ('cuide da', 'Hipertensão')): x = corpo(est, a, g); assert x[0] <= 75 and x[1] < 0.09, (est, a, g, x)
+P = r._monta('empilhado', 'isso não faz', 'diferença', '', [0] * 3, 0, [], 0); assert len({(p['fs'], p['y']) for p in P[:3]}) == 1      # frase curta fica numa linha só, sem palavra grande do lado
+for est in ('cascata', 'manuscrito'):                                         # a cedilha volta por cima da letra de mão que passa em cima dela, já no lugar final (sem pulo)
+    L_ = [{'texto': 'esse', 'papel': 'pequena'}, {'texto': 'inchaço', 'papel': 'grande'}, {'texto': 'depois da praia', 'papel': 'pequena'}]; r3, n3 = roteiro(L_); r3.destaque({'estilo': est, 'palavra_inicio': 0, 'palavra_fim': n3 - 1, 'linhas': L_})
+    c = [e for e in r3.ev if e.startswith('Dialogue: 7')]; assert len(c) == 1 and '\\clip(' in c[0] and re.sub(r'\{[^}]*\}', '', c[0].split(',', 9)[9]) == {'cascata': 'inchaço', 'manuscrito': 'ç'}[est], (est, c)
+r3, _ = roteiro(L_); r3.titulo({'rotulo': 'SAÚDE', 'tema': 'Inchaço', 'pergunta': 'A culpa é da água de coco?'}, 5, 'manuscrito'); assert not [e for e in r3.ev if e.startswith('Dialogue: 7')]      # ninguém tapa a cedilha do título: não redesenha
+print('ok corpo da palavra encosta, acento cruza')
