@@ -221,6 +221,7 @@ class Roteiro:
         self.BR, self.DEST = cor_ass(cor_leg), cor_ass(cor_dest, '#FFFFFF')
         self.blocos = self._blocos()
         self.desfoque = []; self.selos = []                             # janelas (t0, t1) em que o vídeo atrás fica escuro e desfocado (selo de oferta)
+        self.outros = []                               # palavra inicial de todos os destaques do vídeo (um não pode entrar por cima do outro)
         self.t_destaques = []                          # quando cada destaque entra (usado pelos efeitos sonoros)
 
     _desloca = 0.0                                     # o título inteiro entra mais tarde quando o vídeo abre com uma cena sem fala
@@ -342,6 +343,10 @@ class Roteiro:
     def _estilo(self, p):
         return f"{TAG.get(p['f'], chr(92) + 'fn' + p['f'] + chr(92) + 'b0')}\\fs{p['fs']}\\fscx{100 * p.get('ex', 1.0):.1f}\\c{p['cor']}\\bord0\\shad0"
     @staticmethod
+    def _soltas(p):
+        """Cada letra com o espaço dela na frente (quando a peça tem espaço por letra)."""
+        q = FONTES[p['f']][1] * p['fs']; return [f"{{\\fsp{e * q:.2f}}}{c}" for c, e in zip(p['txt'], p['sps'])] if 'sps' in p else list(p['txt'])
+    @staticmethod
     def _letras(p):
         q = FONTES[p['f']][1] * p['fs']; return ''.join(f"{{\\fsp{e * q:.2f}}}{c}" for c, e in zip(p['txt'], p['sps']))
     def _grade(self, t0): return (round((t0 + self._desloca) * QPS) - 0.5) / QPS - self._desloca      # meio quadro antes do quadro: nenhum repete a posição do anterior
@@ -382,13 +387,14 @@ class Roteiro:
 
     def _varre(self, x, t0, t1, layer=3, extra='', passo=32):
         """Letra por letra, com a transparência correndo da esquerda pra direita. O alfa final alterna 00/01 pra o libass não juntar os pedaços (daria um tranco)."""
-        corpo = ''.join(f"{{\\1a&HFF&\\t({j * passo},{j * passo + 230},\\1a&H{j % 2:02X}&)}}{c}" for j, c in enumerate(x['txt']))
+        corpo = ''.join(f"{{\\1a&HFF&\\t({j * passo},{j * passo + 230},\\1a&H{j % 2:02X}&)}}{c}" for j, c in enumerate(self._soltas(x)))
         self._peca(x, t0, t1, extra, corpo, layer)
 
     def composto(self, d, t0, t1):
         a, g, b = partes_destaque(d); i0, i1 = d['palavra_inicio'], d['palavra_fim']; est = d['estilo']; W = 860
         if not serve(est, d): est = next((e for e in COMPOSTOS if serve(e, d)), 'cascata')
-        t1 = max(t1, t0 + 0.9)
+        prox = min((self.inicio_palavra(k) for k in self.outros if k > i1), default=self.fim) - 0.1; ult = max((t['s'] for t in self.tokens if i0 <= t['i'] <= i1), default=t0)
+        t1 = max(t1, t0 + 0.9, min(ult + 1.35, prox, self.fim))      # fala rápida: a última palavra fica pelo menos ~0,9 s parada na tela, já com a legenda seguinte rodando embaixo
         tp = self.tempos_palavras(' '.join(x for x in (a, g, b) if x), i0, i1, t0, t1); na, ng = len(a.split()), len(g.split())
         ta, tg, tb = tp[:na], tp[na], tp[na + ng:]
         self._pinta(self._monta(est, a, g, b, ta, tg, tb, t0, W), t0, t1, base=self.tela['fundo'], foco=(tg, a) if est == 'foco' and a else None)
@@ -411,6 +417,7 @@ class Roteiro:
         def linha(txt, f, fs, aperto, cor, x, y, t, modo, layer=3): P.append({'txt': txt, 'f': f, 'fs': fs, 'sp': aperto * fs, 'cor': cor, 'x': x, 'y': y, 't': t, 'modo': modo, 'layer': layer}); return P[-1]
         cx_ = self._caixa
         SANS, SERIFA, ITAL, MAO, PESO, PENA = 'Inter Bold', 'DM Serif Display', 'DM Serif Display Italic', 'MonteCarlo', 'Poppins Black', 'Great Vibes'
+        def igual(p, alvo): p['sps'] = aperta(p['txt'], p['f'], 0.04, 0.26); p['fs'] = min(p['fs'], int(p['fs'] * alvo / self._caixa(p)[2])); return p      # vãos medidos pelo desenho das letras
         def corpo_em(p, cima, base, folga=6, dxs=None):
             """Encosta o CORPO de p (altura do x) na linha de base de cima; hastes, curvas e acentos sobem por cima da outra palavra, como nas referências. dxs: quanto pode andar pro lado
             procurando um vão pras hastes (sem isso, letra de mão, que é fina e cruza à vontade)."""
@@ -420,7 +427,7 @@ class Roteiro:
         if est == 'cascata':                              # sans pesada, serifa alta na cor e manuscrita, em escada
             y = 0; ult = None
             if a:
-                fs = cabe(a, SANS, 150, 560, -0.05); ult = linha(a, SANS, fs, -0.05, self.BR, 0, 0, ta[0], 'palavras'); ult['tempos'] = ta
+                fs = cabe(a, SANS, 150, 560, -0.05); ult = igual(linha(a, SANS, fs, -0.05, self.BR, 0, 0, ta[0], 'palavras'), 560); ult['tempos'] = ta
             fs = cabe(g, SERIFA, 330, 760, -0.025); x = min(130, largura(a, SANS, ult['fs']) * 0.3) if ult else 0
             k = linha(g, SERIFA, fs, -0.025, self.DEST, x, 0, tg, 'sobe', 4)
             if ult: corpo_em(k, [ult], 0, dxs=range(-60, 181, 12))
@@ -467,7 +474,7 @@ class Roteiro:
             if b:
                 p = mao(b, max(430, w * 0.8), tb[0], min(0.9, max(0.45, 0.06 * len(b)))); c = tinta(b, PENA, p['fs']); p['x'] = w - c[2] + 10; corpo_em(p, [k], 0); p['x'] += desvia(k, p, range(-168, 61, 6)); P.append(p)
         else:                                             # foco: a frase varre letra a letra, a principal sobe na cor e a primeira perde o foco
-            if a: fs = cabe(a, SANS, 190, W, -0.05); p = linha(a, SANS, fs, -0.05, self.BR, 0, 0, ta[0], 'varre')
+            if a: fs = cabe(a, SANS, 190, W, -0.05); p = igual(linha(a, SANS, fs, -0.05, self.BR, 0, 0, ta[0], 'varre'), W)
             fk = cabe(g, ITAL if a else SANS, 330, W, -0.02 if a else -0.05); k = linha(g, ITAL if a else SANS, fk, -0.02 if a else -0.05, self.DEST, 0, 0, tg, 'sobe' if a else 'varre', 4)
             if a: w = max(cx_(p)[2], cx_(k)[2]); p['x'] = (w - cx_(p)[2]) / 2; k['x'] = (w - cx_(k)[2]) / 2; corpo_em(k, [p], 0, dxs=range(-72, 73, 12))
         return P
@@ -508,7 +515,9 @@ class Roteiro:
                 self._varre(p, t, t1, layer=p['layer'], extra=some, passo=max(14, min(32, 420 // max(1, len(p['txt'])))))
             else:                                         # 'palavras': cada uma aparece no lugar, na hora em que é falada
                 q0 = [max(0, int((q - t) * 1000)) for q in p['tempos']]
-                self._peca(p, t, t1, '', ' '.join(f"{{\\1a&HFF&\\t({q},{q + SUAVE},\\1a&H{j % 2:02X}&)}}{w}" for j, (q, w) in enumerate(zip(q0, p['txt'].split()))), layer=p['layer'])
+                ls = self._soltas(p); pals = [[]]
+                for c, l in zip(p['txt'], ls): pals[-1].append(l) if c != ' ' else pals.append([l])      # o espaço vai na frente da palavra seguinte
+                self._peca(p, t, t1, '', ''.join(f"{{\\1a&HFF&\\t({q},{q + SUAVE},\\1a&H{j % 2:02X}&)}}{''.join(w)}" for j, (q, w) in enumerate(zip(q0, pals))), layer=p['layer'])
 
     def preco(self, d, cobre, t0, t1):
         """Oferta: 'De R$X' branco que leva um risco vermelho animado e, na hora do 'por', o preço novo num selo branco com barra na cor de destaque

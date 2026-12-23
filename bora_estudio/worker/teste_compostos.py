@@ -86,3 +86,11 @@ for est in ('cascata', 'manuscrito'):                                         # 
     c = [e for e in r3.ev if e.startswith('Dialogue: 7')]; assert len(c) == 1 and '\\clip(' in c[0] and re.sub(r'\{[^}]*\}', '', c[0].split(',', 9)[9]) == {'cascata': 'inchaço', 'manuscrito': 'ç'}[est], (est, c)
 r3, _ = roteiro(L_); r3.titulo({'rotulo': 'SAÚDE', 'tema': 'Inchaço', 'pergunta': 'A culpa é da água de coco?'}, 5, 'manuscrito'); assert not [e for e in r3.ev if e.startswith('Dialogue: 7')]      # ninguém tapa a cedilha do título: não redesenha
 print('ok corpo da palavra encosta, acento cruza')
+
+# fala rápida: a última palavra do destaque não some assim que aparece, e um destaque não entra por cima do outro
+fala = 'a ingesta de sal durante o dia acontece em alimentos doces'.split(); tk = [{'tok': w, 's': 1 + 0.2 * i, 'e': 1.18 + 0.2 * i, 'i': i} for i, w in enumerate(fala)]
+for est in textos.COMPOSTOS:
+    d = {'estilo': est, 'palavra_inicio': 0, 'palavra_fim': 3, 'linhas': [{'texto': 'a ingesta de', 'papel': 'pequena'}, {'texto': 'sal', 'papel': 'grande'}]}
+    for outros, piso, teto in (([0], 1.6 + 1.2, 9), ([0, 7], 1.6, 2.35)):
+        r4 = textos.Roteiro(tk, 9, '#FFFFFF', '#8FB0D8'); r4.outros = outros; r4.destaque(d); fim = max(sum(float(x) * k for x, k in zip(e.split(',')[2].split(':'), (3600, 60, 1))) for e in r4.ev); assert piso <= fim <= teto, (est, outros, fim)
+print('ok última palavra segura na tela')
