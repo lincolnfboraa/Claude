@@ -62,7 +62,13 @@ def sb(met, url, corpo=None):
     if met == 'PATCH': pat.append(corpo); return
     return [{'numero': 5}] if '/versoes' in url else [{'dna': {}}] if 'dna_ativo' in url else [json.loads(json.dumps(PJ))]
 n, T2 = motor.telas_prontas(pid, sb); gm = pat[0]['original_meta']
+ok('projeto antigo também ganha a lista de emendas, e quem já tem telas sem ela é refeito', isinstance(T2.get('cortes'), list) and all(set(e) == {'t', 'a', 's', 'f', 'som', 'sug'} for e in T2['cortes']))
 ok('frases de projeto antigo saem iguais às do render', n == 5 and T2['legendas'] == T['legendas'] and T2['arquivos'] == ['A.mov'] and gm['outra'] == 1 and 'telas_v5' in gm and 'telas_v3' not in gm)
+
+PJ['original_meta']['telas_v5'] = {'legendas': []}; _s, _e = montagem.sondar, montagem.emendas
+montagem.sondar = lambda a: 1 / 0; n, T3 = motor.telas_prontas(pid, sb); ok('original fora da pasta: frases e emendas continuam saindo', T3['legendas'] == T['legendas'] and len(T3['cortes']) == len(T2['cortes']))
+montagem.emendas = lambda *a, **k: 1 / 0; n, T3 = motor.telas_prontas(pid, sb); ok('emendas com erro não derrubam as frases', T3['legendas'] == T['legendas'] and 'cortes' not in T3)
+montagem.sondar, montagem.emendas = _s, _e; del PJ['original_meta']['telas_v5']
 
 # pela rota de verdade, como o app chama (um nome faltando no servidor só aparece aqui)
 for k_ in ('SUPABASE_URL', 'SUPABASE_SECRET', 'BORA_TOKEN'): os.environ.setdefault(k_, 'http://teste.invalid')

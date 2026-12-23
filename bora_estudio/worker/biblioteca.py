@@ -26,15 +26,16 @@ FADE_S = 0.12
 # Sons da casa (gravados do CapCut pela equipe): ficam no bucket privado previas/_sons, fora do repositório, que é público. {arquivo: nome na Biblioteca}
 CASA = {'camera_1.wav': 'Câmera DSLR.wav', 'camera_2.wav': 'Câmera curta.wav', 'camera_3.wav': 'Câmera Canon 50D.wav', 'clique.wav': 'Clique de botão.wav', 'virada.wav': 'Transição Virada (Remove the opponent).wav',
         'zoom.wav': 'Transição Zoom.wav', 'vento.wav': 'Transição Vento (Fuwa).wav', 'suspense.wav': 'Transição Suspense (Keen).wav'}
-# O que a etapa Som oferece. Destaque = na palavra principal do título e dos destaques (as de apoio seguem com a tecla); troca = nas trocas de cena principais. Mais de um marcado: reveza.
-DESTAQUES = {'tic': ('tic',), 'camera': ('camera_1', 'camera_2', 'camera_3'), 'clique': ('clique',)}
+# Etapa Som: na palavra principal do título e dos destaques (as de apoio seguem com a tecla). Mais de um marcado: reveza. Câmera e transição ficam FORA daqui (pedido do editor: vira salada).
+DESTAQUES = {'tic': ('tic',), 'clique': ('clique',), 'tecla': ('tecla',)}
+# Etapa Transições: só nas emendas entre takes que o editor escolheu, uma por uma.
 TROCAS = {'virada': ('virada',), 'zoom': ('zoom',), 'vento': ('vento',), 'suspense': ('suspense',), 'camera': ('camera_1', 'camera_2', 'camera_3'), 'ar': ('whoosh',)}
 # volume alvo (dB) medido pelo que se ouve no celular, e duração máxima: (dB, corte em Hz, janela em s, máximo em s)
 ALVO = {'destaque': (-25.0, 800, 0.01, 0.30), 'troca': (-23.0, 200, 0.05, 1.3)}
 def quais(modo):
-    """original_meta.sfx -> (sons dos destaques, sons das trocas). Aceita {destaques: [...], trocas: [...]} e os modos antigos 'tic' e 'tic_whoosh'."""
-    if isinstance(modo, dict): return [k for k in modo.get('destaques') or [] if k in DESTAQUES], [k for k in modo.get('trocas') or [] if k in TROCAS]
-    return (['tic'], ['ar']) if modo == 'tic_whoosh' else (['tic'], [])
+    """original_meta.sfx -> sons dos destaques. Aceita {destaques: [...]} e os modos antigos 'tic' e 'tic_whoosh'."""
+    if isinstance(modo, dict): return [k for k in modo.get('destaques') or [] if k in DESTAQUES]
+    return ['tic'] if modo in ('tic', 'tic_whoosh') else []
 
 def _pasta_biblioteca(sub):
     raiz = drive.achar_pasta(PASTA)
@@ -141,19 +142,20 @@ def processar(origem, destino, tipo, extra_db=0.0):
     if r.returncode: raise RuntimeError('não consegui gravar o efeito sonoro: ' + r.stderr.decode()[-120:])
     return round(pico_s, 3)
 
-def preparar_sfx(pasta_projeto, modo=True, volume=None):
-    """Baixa (com cache) e prepara os sons escolhidos; grava na pasta do projeto. Devolve {nome: {arquivo, pico_s, origem, uso}}, uso = 'apoio' (tecla), 'destaque:<escolha>',
-    'troca:<escolha>' ou, no modo antigo (true), 'corte' e 'pop'. Um som que falha não derruba os outros; se nenhum der certo, levanta o erro."""
-    dest, troca = quais(modo) if modo is not True else ([], []); extra = VOLUMES.get(volume, 0.0); saida, erro = {}, None
-    for uso, escolhas, tabela in (('destaque', dest, DESTAQUES), ('troca', troca, TROCAS)):
+def preparar_sfx(pasta_projeto, modo=True, volume=None, trocas=()):
+    """Baixa (com cache) e prepara os sons escolhidos; grava na pasta do projeto. trocas: transições usadas nas emendas (chaves de TROCAS). Devolve {nome: {arquivo, pico_s, origem, uso}},
+    uso = 'apoio' (tecla), 'destaque:<escolha>', 'troca:<escolha>' ou, nos modos antigos, 'corte' e 'pop'. Um som que falha não derruba os outros; se nenhum der certo, levanta o erro."""
+    dest = quais(modo); trocas = [k for k in TROCAS if k in set(trocas)]; extra = VOLUMES.get(volume, 0.0); saida, erro = {}, None
+    for uso, escolhas, tabela in (('destaque', dest, DESTAQUES), ('troca', trocas, TROCAS)):
         for k in escolhas:
             for som in tabela[k]:
-                if som + '.wav' not in CASA: continue        # tic e whoosh vêm do Drive, logo abaixo
+                if som + '.wav' not in CASA: continue        # tic, tecla e whoosh vêm do Drive, logo abaixo
                 try:
                     nome = f'{uso}_{som}'; arq = os.path.join(pasta_projeto, f'sfx_{nome}.wav'); os.makedirs(os.path.join(CACHE, 'sfx'), exist_ok=True)
                     saida[nome] = {'arquivo': os.path.basename(arq), 'pico_s': processar_casa(_da_casa(som + '.wav', os.path.join(CACHE, 'sfx')), arq, uso, extra), 'origem': CASA[som + '.wav'], 'uso': f'{uso}:{k}'}
                 except Exception as e: erro = e; print('efeito', som, 'fora:', str(e)[:120], flush=True)
-    tipos = {'whoosh': 'corte', 'pop': 'pop'} if modo is True else {**({'tic': 'destaque:tic'} if 'tic' in dest else {}), **({'tecla': 'apoio'} if dest else {}), **({'whoosh': 'troca:ar'} if 'ar' in troca else {})}
+    tipos = {'whoosh': 'corte', 'pop': 'pop'} if modo is True else {**({'tic': 'destaque:tic'} if 'tic' in dest else {}), **({'tecla': 'apoio'} if dest else {}), **({'whoosh': 'corte'} if modo == 'tic_whoosh' else {})}
+    if 'ar' in trocas and 'whoosh' not in tipos: tipos['whoosh'] = 'troca:ar'
     try: itens = listar('SoundFX') if tipos else []
     except Exception as e:
         if not saida: raise
@@ -166,6 +168,7 @@ def preparar_sfx(pasta_projeto, modo=True, volume=None):
         cru = _cru(f, 'sfx')
         arq = os.path.join(pasta_projeto, f'sfx_{tipo}.wav')
         saida[tipo] = {'arquivo': os.path.basename(arq), 'pico_s': processar(cru, arq, tipo, extra), 'origem': f['nome'], 'uso': uso}
+    if 'tecla' in dest and 'tecla' in saida: saida['so_tecla'] = {**saida['tecla'], 'uso': 'destaque:tecla'}      # só typing: a principal leva a mesma tecla das outras
     if erro and not saida: raise erro
     return saida
 

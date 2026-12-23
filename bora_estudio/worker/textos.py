@@ -250,6 +250,7 @@ class Roteiro:
         self.blocos = self._blocos()
         self.desfoque = []; self.selos = []                             # janelas (t0, t1) em que o vídeo atrás fica escuro e desfocado (selo de oferta)
         self.outros = []                               # palavra inicial de todos os destaques do vídeo (um não pode entrar por cima do outro)
+        self.na_tela = []                              # (início, fim) de cada destaque e do título na tela
         self.t_destaques = []                          # quando cada destaque entra (usado pelos efeitos sonoros)
         self.tics = []                                 # (segundo, é a palavra principal): cada palavra que ENTRA nos destaques e no título (som de tic)
 
@@ -334,7 +335,7 @@ class Roteiro:
         k = self.blocos.index(cobre[-1])
         t1 = min(self.blocos[k + 1]['s'], cobre[-1]['e'] + 1.2) if k + 1 < len(self.blocos) else self.fim
         for b in cobre: b['oculto'] = True
-        est = d['estilo']
+        self.na_tela.append((round(t0, 3), round(t1, 3))); est = d['estilo']
         if est == 'preco': return self.preco(d, cobre, t0, t1)
         if est == 'selo': return self.selo(d, t0, max(t1, t0 + 2.2))
         if est in COMPOSTOS and partes_destaque(d)[1]: return self.composto(d, t0, t1)
@@ -635,7 +636,7 @@ class Roteiro:
 
     def titulo(self, tit, t1, modelo='premium', cor_caixa=None, t0=0.0):
         """Título do gancho no template escolhido: premium (T1b), caixa (frase num retângulo sólido) ou impacto (frase grande). t0: segundo em que ele entra (t1 conta a partir dele)."""
-        self._desloca = t0
+        self._desloca = t0; self.na_tela.append((round(t0, 3), round(t0 + t1, 3)))
         try: return self._titulo(tit, t1, modelo, cor_caixa)
         finally: self._desloca = 0.0
 

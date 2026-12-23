@@ -611,16 +611,32 @@ def forca_das_trocas(pcs, info, rostos=None, deitado=False):
         out.append((round(t, 3), round((2.0 if a[0] != b[0] else 0.0) + min(2.0, 3 * float(np.hypot(x1 - x0, y1 - y0)) + 2 * abs(float(np.log(max(h1, 1e-3) / max(h0, 1e-3))))), 3)))
     return out
 
-TROCA_MIN, TROCA_VAO = 0.6, 6.0                          # força mínima pra merecer som (medido na Fabiola: troca de zoom leve 0,3; close bem marcado 0,7 a 1,2), e segundos entre um som e outro
-def trocas_principais(forcas, dur, ocupados=()):
-    """Só as trocas mais fortes levam som: a mais forte primeiro, com 6 s entre elas e no máximo uma a cada 15 s de vídeo. Vídeo sem nenhuma troca forte: só a maior das leves. ocupados: instantes que já têm outro som igual."""
-    out = []; serve = [f for t, f in forcas if 0.5 <= t <= dur - 0.5]; forte = max(serve, default=0) >= TROCA_MIN; piso, teto = (TROCA_MIN, max(1, round(dur / 15))) if forte else (0.2, 1)
+TROCA_MIN, TROCA_VAO = 0.9, 8.0                          # força mínima pra sugerir som (medido na Fabiola: troca de zoom leve 0,3; mudança que todo mundo nota, de 0,9 pra cima), e segundos entre uma e outra
+def sugerir_trocas(forcas, dur, na_tela=()):
+    """Emendas que merecem transição, pro botão Sugerir do app: a mais forte primeiro, 8 s entre elas, no máximo uma a cada 20 s e nunca colada num destaque ou no título
+    (entrando, na tela ou saindo): ali o texto já tem o som dele."""
+    livre = lambda t: all(not (a - 0.8 <= t <= b + 0.8) for a, b in na_tela); out = []
     for t, f in sorted(forcas, key=lambda k: (-k[1], k[0])):
-        if f >= piso and 0.5 <= t <= dur - 0.5 and len(out) < teto and all(abs(t - o) >= TROCA_VAO for o in out) and all(abs(t - o) > 0.35 for o in ocupados): out.append(t)
+        if f >= TROCA_MIN and 1.0 <= t <= dur - 1.0 and livre(t) and len(out) < max(1, round(dur / 20)) and all(abs(t - o) >= TROCA_VAO for o in out): out.append(t)
     return sorted(out)
 
+EMENDA_MIN = 0.2                                         # corte de pausa quase sem mudança na imagem não vira take novo
+def emendas(pcs, info, rostos=None, deitado=False, na_tela=(), escolhas=()):
+    """As emendas entre takes que o olho percebe, pra etapa Transições: [{t: segundo no vídeo, a: arquivo, s: segundo do ORIGINAL em que o take seguinte começa, f: força, som, sug}].
+    escolhas = [[arquivo, segundo do original, som]] (original_meta.transicoes): casam pelo original, então valem nas próximas versões mesmo que o resto do vídeo mude."""
+    fs = forca_das_trocas(pcs, info, rostos, deitado); dur = sum(p[2] - p[1] for p in pcs) / FPS; out = []
+    for (t, f), a, b in zip(fs, pcs, pcs[1:]):
+        salto = (b[1] - a[2]) / FPS
+        if a[0] != b[0] or a[3] != b[3] or not -0.1 <= salto <= 2.0 or f >= EMENDA_MIN: out.append({'t': t, 'a': b[0], 's': round(b[1] / FPS, 2), 'f': f, 'som': '', 'sug': 0})
+    sug = set(sugerir_trocas([(e['t'], e['f']) for e in out], dur, na_tela)); usados = set()
+    for e in out: e['sug'] = int(e['t'] in sug)
+    for a, s, som in escolhas or []:
+        perto = [(abs(e['s'] - float(s)), i) for i, e in enumerate(out) if e['a'] == int(a) and i not in usados and abs(e['s'] - float(s)) <= 0.6]
+        if perto: i = min(perto)[1]; usados.add(i); out[i]['som'] = str(som or '')
+    return out
+
 def batidas(tics, dur, sons):
-    """[(segundo, som)]: em cada destaque (ou título) um dos sons escolhidos, revezando. O tic marca todas as palavras principais; câmera e clique batem uma vez só, na principal
+    """[(segundo, som)]: em cada destaque (ou título) um dos sons escolhidos, revezando. O tic marca todas as palavras principais; o clique bate uma vez só, na principal
     (ou na última, quando todas são), e as outras palavras ficam com a tecla. sons: {'destaque:<escolha>': [nomes], 'apoio': [nomes]}"""
     esc = [k for k in sons if k.startswith('destaque:') and sons[k]]
     if not esc: return []

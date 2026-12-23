@@ -183,6 +183,15 @@ def montar_textos(pl, tokens, dur, cores, pal, vocab=None):
         ro.titulo(tit, min(max(seg1 - ini + 1.0, 3.0), 5.5), (pl.get('_titulo_modelo') or 'premium') if modelo == 'ia' else modelo, cores.get('caixa'), t0=ini)
     return ro, pl, telas_do_video(ro, pl, pal, tokens, tit if mostrar else None)
 
+def _emendas(telas, pcs, arqs, pl, ro):
+    """Põe em telas['cortes'] as emendas entre os takes. Nunca derruba o vídeo nem a lista de frases: se a conta falhar, fica sem a chave (o app pede de novo)."""
+    def medida(a):
+        try: return montagem.sondar(a)
+        except Exception: return 2160, 3840, '', ''              # original fora da pasta: supõe o do iPhone em pé, só pra estimar a força
+    try: telas['cortes'] = montagem.emendas(pcs, {i: medida(a) for i, a in enumerate(arqs)}, pl.get('_rostos'), pl.get('_formato') == 'horizontal', ro.na_tela, pl.get('_transicoes'))
+    except Exception as e: print('emendas fora:', str(e)[:150], flush=True)
+    return telas
+
 ESTADO_TELAS = {}                                         # telas do último render (vai no resultado da prévia)
 def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa=(45, 80), crf_final=24, pasta=None, anda=None, sfx=None, crf_i=14, vocab=None):
     pasta = pasta or os.path.join(TRAB, pid)
@@ -195,7 +204,8 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
     ro, pl, telas = montar_textos(pl, tokens, dur, cores, pal, vocab)
     ESTADO_TELAS.clear(); ESTADO_TELAS.update(telas)
     lista_sfx = None
-    if sfx:                                                    # efeitos sonoros (opcional por projeto): batidas no título e nos destaques, transição só nas trocas de cena principais
+    ESTADO_TELAS.update(_emendas(telas, pcs, arqs, pl, ro))
+    if sfx:                                                    # efeitos sonoros (opcional por projeto): batidas no título e nos destaques, transição só nas emendas que o editor escolheu
         lista_sfx = []; sons = {}; antigo = {'tic': 'destaque:tic', 'tecla': 'apoio', 'whoosh': 'corte', 'pop': 'pop'}
         sfx = {k: {**e, 'arquivo': os.path.join(pasta, e['arquivo']), 'pico_s': float(e.get('pico_s') or 0)} for k, e in sfx.items() if e and os.path.exists(os.path.join(pasta, e['arquivo']))}
         for k, e in sfx.items(): sons.setdefault(e.get('uso') or antigo.get(k, ''), []).append(k)
@@ -205,12 +215,11 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
         evs = montagem.batidas(ro.tics, dur, sons)
         if evs:
             fx = os.path.join(pasta, f'_tics_{altura}.wav'); montagem.faixa_batidas(evs, {k: (sfx[k]['arquivo'], sfx[k]['pico_s']) for k in {e[1] for e in evs}}, dur, fx); lista_sfx.append((0.0, fx))
-        esc = [k for k in sons if k.startswith('troca:')]; ts = []
-        if esc:
-            info = {i: montagem.sondar(a) for i, a in enumerate(arqs)}; cam = [t for t, k, _ in evs if 'camera' in k] if 'troca:camera' in esc else []
-            ts = montagem.trocas_principais(montagem.forca_das_trocas(pcs, info, pl.get('_rostos'), fmt == 'horizontal'), dur, cam)
-            for n, t in enumerate(ts): k = sons[esc[n % len(esc)]]; poe(t, k[n // len(esc) % len(k)])
-        print(f'efeitos sonoros: {len(evs)} batidas nos textos, transição em {[round(t, 1) for t in ts]}', flush=True)
+        vez = {}; ts = []
+        for e in telas.get('cortes') or []:
+            ks = sons.get('troca:' + e['som']) or (sons.get('corte') if e['som'] == 'ar' else None)
+            if ks: vez[e['som']] = vez.get(e['som'], -1) + 1; poe(e['t'], ks[vez[e['som']] % len(ks)]); ts.append((e['t'], e['som']))
+        print(f'efeitos sonoros: {len(evs)} batidas nos textos, transições: {ts}', flush=True)
     capa = next((x for x in reversed(pl.get('_anexos') or []) if x.get('capa_final') and os.path.exists(x.get('caminho', ''))), None)      # capa final anexada no app
     hdr = montagem.render_base(pcs, arqs, base, altura, crf_i, prog, sfx=lista_sfx or None, capa={'imagem': capa['caminho'], 'dur': CAPA_FINAL_S} if capa else None,
                                rostos=pl.get('_rostos'), formato=fmt)
@@ -392,6 +401,7 @@ def preparar(p, etapa, sb, correcao=None):
         aplicar_pedido(pl, meta, n, zlib.crc32(str(pid).encode()), novo=not os.path.exists(pronto))
         pl['_gancho'] = {**(meta.get('gancho') or {}), 'frase': gancho_texto((meta.get('gancho') or {}).get('frase'))[0]}   # template e título EXATO (observação do editor não vira título)
         pl['correcoes'] = [c for c in pl.get('correcoes') or [] if grafia.get(int(c['palavra']) if str(c.get('palavra', '')).isdigit() else -1) != n]      # a palavra do editor manda sobre a grafia da IA
+        pl['_transicoes'] = meta.get('transicoes') or []        # escolhidas na etapa Transições; ficam no plano: o 4K sai com as mesmas da prévia aprovada
         pl['_broll_arquivos'] = [b['ai'] for b in brolls]
         pl['_formato'] = 'horizontal' if meta.get('formato') == 'horizontal' else 'vertical'      # fica no plano: o 4K sai no mesmo formato da prévia aprovada
         escolhidos = {int(b['video']) for b in pl.get('broll') or []}
@@ -427,10 +437,11 @@ def preparar(p, etapa, sb, correcao=None):
     pac['anexos'] = [os.path.basename(a['caminho']) for a in (pl.get('_anexos') or []) if os.path.exists(a.get('caminho', '')) or
                      os.path.exists(os.path.join(pasta, os.path.basename(a.get('caminho', ''))))]
     pac['cores'] = cores
-    if meta.get('sfx'):                                   # efeitos sonoros automáticos ligados no projeto
+    trocas = {t[2] for t in pl.get('_transicoes') or [] if t[2]}
+    if meta.get('sfx') or trocas:                         # sons nos destaques e transições nas emendas
         try:
             import biblioteca
-            pac['sfx'] = biblioteca.preparar_sfx(pasta, meta['sfx'], meta.get('sfx_vol'))
+            pac['sfx'] = biblioteca.preparar_sfx(pasta, meta.get('sfx') or {}, meta.get('sfx_vol'), trocas)
         except Exception as e:                            # sem Drive ou sem a pasta: o vídeo sai igual, sem os sons
             print('efeitos sonoros indisponíveis, segue sem eles:', e, flush=True); pac['sfx'] = None; pac['sfx_aviso'] = str(e)[:150]
     json.dump(pac, open(os.path.join(pasta, f"pacote_{pac['tipo']}_v{pac['n']}.json"), 'w'), ensure_ascii=False, indent=1)
@@ -502,12 +513,12 @@ def telas_prontas(pid, sb):
     import vocabulario
     proj = sb('GET', f'/rest/v1/projetos?id=eq.{pid}&select=*')[0]; m = proj.get('original_meta') or {}
     n = sb('GET', f'/rest/v1/versoes?projeto_id=eq.{pid}&previa_path=not.is.null&select=numero&order=numero.desc&limit=1')[0]['numero']
-    if m.get(f'telas_v{n}'): return n, m[f'telas_v{n}']
+    if 'cortes' in (m.get(f'telas_v{n}') or {}): return n, m[f'telas_v{n}']
     pasta = os.path.join(TRAB, pid); arqs = _arquivos(pid, m)
     pl = json.load(open(os.path.join(pasta, f'plano_v{n}.json'))); pal = [json.load(open(os.path.join(pasta, f'transcricao_{i:02d}.json'))) for i in range(1, len(arqs) + 1)]
     dna = (sb('GET', f"/rest/v1/dna_ativo?cliente_id=eq.{proj['cliente_id']}&select=dna") or [{}])[0].get('dna') or {}
-    _, tokens, dur = montagem.pecas(pl, arqs, pal, pasta); vocab = vocabulario.carregar(proj['cliente_id'], dna)
-    telas = montar_textos(pl, tokens, dur, {}, pal, vocab)[2]
+    pcs, tokens, dur = montagem.pecas(pl, arqs, pal, pasta); vocab = vocabulario.carregar(proj['cliente_id'], dna)
+    ro, pl, telas = montar_textos(pl, tokens, dur, {}, pal, vocab); _emendas(telas, pcs, arqs, pl, ro)
     m = sb('GET', f'/rest/v1/projetos?id=eq.{pid}&select=original_meta')[0]['original_meta'] or {}        # relê: o app pode ter gravado algo nesse meio tempo
     gravar_telas(m, pid, n, telas); sb('PATCH', f'/rest/v1/projetos?id=eq.{pid}', {'original_meta': m})
     return n, m[f'telas_v{n}']
