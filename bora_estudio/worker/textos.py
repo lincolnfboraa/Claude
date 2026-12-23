@@ -223,9 +223,24 @@ class Roteiro:
         self.desfoque = []; self.selos = []                             # janelas (t0, t1) em que o vídeo atrás fica escuro e desfocado (selo de oferta)
         self.outros = []                               # palavra inicial de todos os destaques do vídeo (um não pode entrar por cima do outro)
         self.t_destaques = []                          # quando cada destaque entra (usado pelos efeitos sonoros)
+        self.tics = []                                 # (segundo, é a palavra principal): cada palavra que ENTRA nos destaques e no título (som de tic)
 
     _desloca = 0.0                                     # o título inteiro entra mais tarde quando o vídeo abre com uma cena sem fala
     def dlg(self, layer, t0, t1, st, txt): self.ev.append(f"Dialogue: {layer},{ts_ass(t0 + self._desloca)},{ts_ass(t1 + self._desloca)},{st},,0,0,0,,{txt}")
+
+    def tic(self, t, forte=False): self.tics.append((round(t + self._desloca, 3), bool(forte)))
+
+    def _tics(self, p, t, t1):
+        """Um tic por palavra da linha, no quadro em que ela começa a aparecer (as animações de letra em letra têm cada uma o seu ritmo)."""
+        m, n = p['modo'], max(1, len(p['txt'])); ini = [0] + [k + 1 for k, c in enumerate(p['txt']) if c == ' ']
+        if m in ('chega', 'sobe'): ts = [t + 0.08]                                            # a linha inteira chega junta
+        elif m == 'onda': ts = [t + k * min(1.0, 11 / n) / QPS for k in ini]
+        elif m == 'pena': ts = [t + p['dura'] * k / n for k in ini]
+        elif m == 'escreve': ts = [t + min(0.75, max(0.3, 0.055 * n)) * k / n for k in ini]
+        elif m == 'varre': ts = [t + k * max(14, min(32, 420 // n)) / 1000 for k in ini]
+        else: ts = [max(t, q) for q in p['tempos']]
+        for q in ts:
+            if q < t1 - 0.1: self.tic(q, p['cor'] == self.DEST)
 
     def _blocos(self):
         """Legenda de 2 a 4 palavras (até ~22 letras), quebrando em pontuação e pausas."""
@@ -318,7 +333,9 @@ class Roteiro:
         ref = max(L, key=lambda x: x['w']); esq, dir_ = self.cx - ref['w'] / 2, self.cx + ref['w'] / 2
         for x in L:
             px = {'l': esq + 8, 'r': dir_ - 6, 'c': self.cx}[x['alinh']]
-            self.linha(x['tc'], t1, x['txt'], x['f'], x['fs'], x['cor'], px, x['base'] + desloc, x['alinh'], x['sp'], 'pop' if est == 'pop' and x['grande'] else 'suave', self.tempos_palavras(x['txt'], i0, i1, x['tc'], t1))
+            inteira = est == 'pop' and x['grande']; tp = self.tempos_palavras(x['txt'], i0, i1, x['tc'], t1)
+            for q in tp[:1] if inteira else tp: self.tic(q, x['grande'])
+            self.linha(x['tc'], t1, x['txt'], x['f'], x['fs'], x['cor'], px, x['base'] + desloc, x['alinh'], x['sp'], 'pop' if inteira else 'suave', tp)
 
     # ---- composições ----
     def _peca(self, x, t0, t1, tag, corpo=None, layer=3, sai=SUAVE_SAI):
@@ -501,7 +518,7 @@ class Roteiro:
         for p in P: p.update(fs=round(p['fs'] * z, 1), sp=p.get('sp', 0.0) * z, x=self.cx + (p['x'] - (e0 + e1) / 2) * z, y=base + (p['y'] - f) * z)
         if not foco: self._cedilhas(P, t0, t1)
         for p in P:
-            m = p['modo']; t = max(t0, p['t'] - (0.1 if m == 'chega' else 0)); devagar = m in ('escreve', 'varre', 'pena', 'onda', 'chega')
+            m = p['modo']; t = max(t0, p['t'] - (0.1 if m == 'chega' else 0)); self._tics(p, t, t1); devagar = m in ('escreve', 'varre', 'pena', 'onda', 'chega')
             if 'sps' in p and p['f'] != 'Great Vibes': self.sombra_solta(t + 0.1, t1, self._letras(p), TAG.get(p['f'], '\\fn' + p['f'] + '\\b0') + f"\\fscx{100 * p.get('ex', 1.0):.1f}", p['fs'], 0, 7, p['x'], p['y'] - FONTES[p['f']][3] * p['fs'], 0.8, 420, SUAVE_SAI)
             else: self._nuvem(p, t + (0.12 if devagar else 0), t1, 1.3 if p['f'] in ('MonteCarlo', 'Great Vibes') else 1.0, entra=320 if m == 'pena' else 520 if devagar else 200)      # a sombra não pode chegar antes das letras
             if m == 'chega': self._chega(p, t, t1, dy=p.get('dy', -130), layer=p['layer'])
@@ -527,7 +544,7 @@ class Roteiro:
         de, por = (ls[0], ls[1]) if len(ls) > 1 else ('', ls[0])
         i0, i1 = d['palavra_inicio'], d['palavra_fim']
         cue = next((t for t in self.tokens if i0 <= t['i'] <= i1 and t['tok'].lower().strip('.,') == 'por'), None)
-        tp = max(t0 + 0.45, (cue['s'] - 0.04) if cue else t0 + 0.6)
+        tp = max(t0 + 0.45, (cue['s'] - 0.04) if cue else t0 + 0.6); self.tic(t0); self.tic(tp, True)
         f = 'Poppins Black'; fg = ajusta_fs(por, f, 600, -2, 150); w = largura(por, f, fg, -2)
         cap = FONTES[f][3] * fg; padx, pady, barra = 34, 22, 26
         bw, bh = w + 2 * padx + barra, cap + 2 * pady; cy = self.tela['fundo'] - bh / 2; cx = self.cx
@@ -549,7 +566,7 @@ class Roteiro:
         (a 2ª maior, na cor de destaque); a última em letra cursiva, inclinada, sobreposta embaixo à direita. Fundo escurece e desfoca; entra com zoom rápido."""
         ls = [x['texto'].strip().translate(LIMPA) for x in d['linhas'] if x['texto'].strip()]
         if not ls: return
-        self.desfoque.append((t0, t1)); self.selos.append((t0, t1))      # fundo escuro e desfocado vem do render (desfocar), por baixo do logo e do texto
+        self.tic(t0, True); self.desfoque.append((t0, t1)); self.selos.append((t0, t1))      # fundo escuro e desfocado vem do render (desfocar), por baixo do logo e do texto
         topo_txt, meio, script = (ls[0], ls[1], ls[2] if len(ls) > 2 else '') if len(ls) > 1 else ('', ls[0], '')
         fM = ajusta_fs(meio, 'Anton', 720, 2, 330); wM = largura(meio, 'Anton', fM, 2)
         fT = ajusta_fs(topo_txt, 'Anton', wM * 0.86, 2, fM * 0.8) if topo_txt else 0
@@ -631,7 +648,7 @@ class Roteiro:
         self.dlg(0, 0, t1, 'Card', f"{{\\an7\\pos(0,0)\\1c{cx}\\1a&H00&\\bord0\\shad3\\4c&H000000&\\4a&H90&\\fad(250,250)\\p1}}m {x0:.0f} {topo} l {x1:.0f} {topo} l {x1:.0f} {y1} l {x0:.0f} {y1}")
         for k, x in enumerate(L):
             base = topo + pad_y + lh * k + round(fs * FONTES[f][3])
-            self.dlg(2, 0.1 + 0.08 * k, t1, 'Card', f"{{\\an2\\pos({self.cx},{base:.0f})\\fad(300,250)\\fn{f}\\fs{fs}\\c{self.BR}\\bord0\\shad0}}{x}")
+            self.tic(0.1 + 0.08 * k, k == 0); self.dlg(2, 0.1 + 0.08 * k, t1, 'Card', f"{{\\an2\\pos({self.cx},{base:.0f})\\fad(300,250)\\fn{f}\\fs{fs}\\c{self.BR}\\bord0\\shad0}}{x}")
         rot = (tit.get('rotulo') or '').upper()
         if rot:
             fr = 46; base = y1 + 22 + round(fr * FONTES['Poppins SemiBold'][3])
@@ -651,7 +668,7 @@ class Roteiro:
         for k, x in enumerate(L):
             txt = ' '.join(f"{{\\c{self.DEST}}}{w}{{\\c{self.BR}}}" if w.strip('?!,') in chave.split() else w for w in x.split())
             base = topo + lh * k + round(fs * FONTES[f][3])
-            t0 = 0.08 * k
+            t0 = 0.08 * k; self.tic(t0, k == 0)
             self.dlg(2, t0, t1, 'Card', f"{{\\an2\\pos({self.cx},{base:.0f})\\fn{f}\\fs{fs}\\c{self.BR}{SOMBRA}\\fscx70\\fscy70\\t(0,180,\\fscx104\\fscy104)\\t(180,260,\\fscx100\\fscy100)\\fad(120,250)}}{txt}")
 
     def _titulo_premium(self, tit, t1):
@@ -671,7 +688,7 @@ class Roteiro:
             while largura(sub, 'Poppins SemiBold', fsQ, -1) > W and fsQ > 40: fsQ -= 1
         capf_ = lambda f, fs: capf(f) * fs
         def tit_(tt0, f, txt, fs, sp, base, cor):
-            top = base - FONTES[f][3] * fs; w = largura(txt, f, fs, sp)
+            top = base - FONTES[f][3] * fs; w = largura(txt, f, fs, sp); self.tic(tt0 + 0.05, f == 'Merriweather Black Italic')
             self.dlg(2, tt0, t1, 'Card', f"{{\\an7\\move({self.cx - w / 2:.0f},{top + 18:.0f},{self.cx - w / 2:.0f},{top:.0f},0,450)\\fad(350,300)\\fn{f}\\fs{fs}\\fsp{sp:.1f}\\c{cor}{SOMBRA}}}{txt}")
         b1 = self.tela['premium']
         if lab: tit_(0, 'Poppins Medium', lab, fl, spl, b1, self.DEST)

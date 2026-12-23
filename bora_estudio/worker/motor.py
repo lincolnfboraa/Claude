@@ -143,13 +143,26 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
         if (pl.get('_gancho') or {}).get('frase'): pl['_gancho'] = {**pl['_gancho'], 'frase': vocabulario.mascarar_texto(pl['_gancho']['frase'], vocab)}
     ro = textos.Roteiro(tokens, dur, cores.get('leg'), cores.get('dest'), fmt)
     ro.outros = [d['palavra_inicio'] for d in pl.get('destaques', [])]
-    for d in pl.get('destaques', []): ro.destaque(d)           # antes da montagem: os efeitos sonoros precisam saber quando cada destaque entra
+    for d in pl.get('destaques', []): ro.destaque(d)           # antes da montagem (e o título também): os efeitos sonoros precisam saber quando cada palavra entra
+    g = pl.get('_gancho') or {}; modelo = g.get('template') or 'ia'
+    tit = dict(pl.get('titulo') or {})
+    if g.get('frase'): tit['frase'] = g['frase']; tit['pergunta'] = g['frase'] if modelo in ('premium', 'ia', *textos.TITULOS_COMPOSTOS) else tit.get('pergunta', '')
+    mostrar = modelo != 'nenhum' and (pl.get('usar_titulo') or (modelo != 'ia' and (g.get('frase') or tit.get('tema'))))
+    if mostrar and (tit.get('tema') or tit.get('frase') or tit.get('pergunta')):
+        s0 = pl['segmentos'][0]; fim1 = [t['e'] for t in tokens if int(s0['palavra_inicio']) <= t['i'] <= int(s0['palavra_fim'])]
+        seg1 = max(fim1) if fim1 else 3.0
+        ini = max(0.0, min(t['s'] for t in tokens) - 0.1) if montagem.cenas_do(s0)[0] and tokens else 0.0      # abriu com cena sem fala: o título espera a fala, pra não tampar a cena
+        ro.titulo(tit, min(max(seg1 - ini + 1.0, 3.0), 5.5), (pl.get('_titulo_modelo') or 'premium') if modelo == 'ia' else modelo, cores.get('caixa'), t0=ini)
     lista_sfx = None
-    if sfx:                                                    # efeitos sonoros (opcional por projeto): whoosh nas trocas de história, pop nos destaques
+    if sfx:                                                    # efeitos sonoros (opcional por projeto): tic nas letras, whoosh nas trocas de história, pop nos destaques
         lista_sfx = []
         for t, tipo in montagem.eventos_sfx(pcs, ro.t_destaques, dur):
             e = sfx.get(tipo)
             if e and os.path.exists(os.path.join(pasta, e['arquivo'])): lista_sfx.append((max(0.0, t - float(e.get('pico_s') or 0)), os.path.join(pasta, e['arquivo'])))
+        e = sfx.get('tic')                                     # tic em cada palavra que entra nos destaques e no título
+        if e and os.path.exists(os.path.join(pasta, e['arquivo'])):
+            fx = os.path.join(pasta, f'_tics_{altura}.wav'); evs = montagem.faixa_tics(ro.tics, os.path.join(pasta, e['arquivo']), float(e.get('pico_s') or 0), dur, fx)
+            if evs: lista_sfx.append((0.0, fx)); print(f'tics nas letras: {len(evs)}', flush=True)
         print(f'efeitos sonoros: {len(lista_sfx)} no vídeo', flush=True)
     capa = next((x for x in pl.get('_anexos', []) if x.get('capa_final') and os.path.exists(x.get('caminho', ''))), None)      # capa final anexada no app
     hdr = montagem.render_base(pcs, arqs, base, altura, crf_i, prog, sfx=lista_sfx or None, capa={'imagem': capa['caminho'], 'dur': CAPA_FINAL_S} if capa else None,
@@ -165,15 +178,6 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
     logo = os.path.join(pasta, pl.get('_logo_selo') or 'logo_cliente.png')    # logo do cliente embaixo do selo de campanha (se existir na pasta do projeto)
     if ro.selos and os.path.exists(logo):
         t0s, t1s = ro.selos[0]; base = montagem.sobrepor_imagem(base, os.path.join(pasta, f'_logo_{altura}.mp4'), logo, t0s + 0.15, t1s, 0.5, *((0.78, 0.26) if fmt == 'horizontal' else (0.635, 0.6)), hdr, crf_i)
-    g = pl.get('_gancho') or {}; modelo = g.get('template') or 'ia'
-    tit = dict(pl.get('titulo') or {})
-    if g.get('frase'): tit['frase'] = g['frase']; tit['pergunta'] = g['frase'] if modelo in ('premium', 'ia', *textos.TITULOS_COMPOSTOS) else tit.get('pergunta', '')
-    mostrar = modelo != 'nenhum' and (pl.get('usar_titulo') or (modelo != 'ia' and (g.get('frase') or tit.get('tema'))))
-    if mostrar and (tit.get('tema') or tit.get('frase') or tit.get('pergunta')):
-        s0 = pl['segmentos'][0]; fim1 = [t['e'] for t in tokens if int(s0['palavra_inicio']) <= t['i'] <= int(s0['palavra_fim'])]
-        seg1 = max(fim1) if fim1 else 3.0
-        ini = max(0.0, min(t['s'] for t in tokens) - 0.1) if montagem.cenas_do(s0)[0] and tokens else 0.0      # abriu com cena sem fala: o título espera a fala, pra não tampar a cena
-        ro.titulo(tit, min(max(seg1 - ini + 1.0, 3.0), 5.5), (pl.get('_titulo_modelo') or 'premium') if modelo == 'ia' else modelo, cores.get('caixa'), t0=ini)
     ro.gravar(saida_base)
     return base, hdr, dur + (CAPA_FINAL_S if capa else 0), tokens_orig
 
@@ -376,7 +380,7 @@ def preparar(p, etapa, sb, correcao=None):
     if meta.get('sfx'):                                   # efeitos sonoros automáticos ligados no projeto
         try:
             import biblioteca
-            pac['sfx'] = biblioteca.preparar_sfx(pasta)
+            pac['sfx'] = biblioteca.preparar_sfx(pasta, meta['sfx'])
         except Exception as e:                            # sem Drive ou sem a pasta: o vídeo sai igual, sem os sons
             print('efeitos sonoros indisponíveis, segue sem eles:', e, flush=True); pac['sfx'] = None; pac['sfx_aviso'] = str(e)[:150]
     json.dump(pac, open(os.path.join(pasta, f"pacote_{pac['tipo']}_v{pac['n']}.json"), 'w'), ensure_ascii=False, indent=1)

@@ -66,11 +66,16 @@ sai = os.path.join(T, 'base.mp4')
 montagem.render_base(pcs2, [os.path.join(T, 'orig.mp4')], sai, 854, 20, None, sfx=[(2.5, os.path.join(T, 'w.wav')), (0.5, os.path.join(T, 'p.wav'))])
 d = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', sai], capture_output=True, text=True).stdout)
 ok('render_base com efeitos gera vídeo com áudio', os.path.exists(sai) and 5.5 < d < 6.5, f'{d:.2f} s')
+# clique de mouse sintético: ar, batida em 0,10 s, segunda batida em 0,19 s
+import wave
+sr = 48000; rng = np.random.default_rng(3); cl = rng.normal(0, 0.002, sr // 2)
+for ini in (0.10, 0.19): n_ = int(0.006 * sr); a_ = int(ini * sr); cl[a_:a_ + n_] += rng.normal(0, 0.5, n_) * np.exp(-np.arange(n_) / (0.0012 * sr))
+with wave.open(os.path.join(T, 'c_cru.wav'), 'wb') as w_: w_.setnchannels(1); w_.setsampwidth(2); w_.setframerate(sr); w_.writeframes((np.clip(cl, -1, 1) * 32767).astype('<i2').tobytes())
 # 5) biblioteca com Drive simulado (nomes reais da pasta SoundFX)
 import shutil, drive
 nomes = ['Beep 1.mp3', 'Pop 12.mp3', 'Pop 7.wav', 'Typing 2.mp3', 'ES_Swooshes, Whoosh, Designed, Generic, Air - Epidemic Sound.mp3',
-         'ES_Swooshes, Whoosh, Classic, Airy - Epidemic Sound.mp3', 'ES_Designed, Boom, Low Hit - Epidemic Sound.mp3']
-fonte = {n: os.path.join(T, 'w_cru.mp3') if n.endswith('mp3') else os.path.join(T, 'p_cru.wav') for n in nomes}
+         'ES_Swooshes, Whoosh, Classic, Airy - Epidemic Sound.mp3', 'ES_Designed, Boom, Low Hit - Epidemic Sound.mp3', 'Click 5.wav']
+fonte = {n: os.path.join(T, 'w_cru.mp3') if n.endswith('mp3') else os.path.join(T, 'p_cru.wav') for n in nomes}; fonte['Click 5.wav'] = os.path.join(T, 'c_cru.wav')
 drive.achar_pasta = lambda nome, pai=None: 'id_' + nome
 drive.listar_arquivos = lambda pasta: ([{'id': f'f{i}abcdefgh', 'nome': n, 'tamanho': 1000 + i, 'mime': 'audio/x'} for i, n in enumerate(nomes)] if pasta == 'id_SoundFX' else
     [{'id': 'x1', 'nome': 'ChamberiText-Bold.otf', 'tamanho': 9, 'mime': 'font/otf'}, {'id': 'x2', 'nome': 'Roboto-VariableFont_wdth,wght.ttf', 'tamanho': 9, 'mime': 'font/ttf'}, {'id': 'x3', 'nome': 'leia.txt', 'tamanho': 1, 'mime': 'text/plain'}])
@@ -84,4 +89,39 @@ biblioteca.PADRAO['pop'] = 'não existe'; r2 = biblioteca.preparar_sfx(proj)
 ok('padrão ausente: cai no pop mais curto da pasta', r2['pop']['origem'].startswith('Pop'), r2['pop']['origem'])
 f = biblioteca.listar_fontes()
 ok('fontes: só .ttf/.otf, família pelo nome e variável marcada', [x['familia'] for x in f] == ['ChamberiText', 'Roboto'] and f[1]['variavel'] and not f[0]['variavel'], str([x['familia'] for x in f]))
+# 6) tic nas letras
+r3 = biblioteca.preparar_sfx(proj, 'tic'); tic = os.path.join(proj, r3['tic']['arquivo']); x = pcm(tic)
+ok('modo tic: só o tic, com o "Click 5" da pasta', list(r3) == ['tic'] and r3['tic']['origem'] == 'Click 5.wav')
+ok('modo tic_whoosh: tic e whoosh, sem pop', sorted(biblioteca.preparar_sfx(proj, 'tic_whoosh')) == ['tic', 'whoosh'])
+b_ = np.where(np.abs(x) > 0.35 * np.abs(x).max())[0] / 48000
+ok('só a primeira batida do clique, logo no começo', len(x) / 48000 <= 0.071 and b_.max() < 0.03, f'{len(x) / 48000:.3f} s, última batida em {b_.max():.3f} s')
+biblioteca.processar(os.path.join(T, 'p_cru.wav'), os.path.join(T, 'tom.wav'), 'tic'); f1, f2 = [20 * np.log10(biblioteca._forca(biblioteca._decodificar(a_))) for a_ in (tic, os.path.join(T, 'tom.wav'))]
+ok('sons diferentes saem com a mesma força percebida', abs(f1 - f2) < 1.0, f'{f1:.1f} e {f2:.1f} dB')
+ok('tics grudados viram um, e o principal prevalece', montagem.escolher_tics([(1.0, False), (1.05, True), (1.3, False), (9.95, True), (-0.2, False)], 10.0) == [(1.0, True), (1.3, False)])
+import textos
+def lin(*k): return [{'texto': t_, 'papel': p_} for t_, p_ in k]
+fala = 'cuide do coração todo dia.'.split(); tk = [{'tok': w_, 's': 1 + 0.4 * i_, 'e': 1.3 + 0.4 * i_, 'i': i_} for i_, w_ in enumerate(fala)]
+for est in (*textos.COMPOSTOS, 'pop', 'serifa', 'lettering'):
+    ro = textos.Roteiro(tk, 6.0, '#FFFFFF', '#8FB0D8'); ro.destaque({'estilo': est, 'palavra_inicio': 0, 'palavra_fim': 4, 'linhas': lin(('cuide do', 'pequena'), ('coração', 'grande'), ('todo dia', 'pequena'))})
+    ts = montagem.escolher_tics(ro.tics, 6.0); fortes = [t_ for t_, f_ in ts if f_]
+    ok(f'{est}: tics na ordem da fala e o forte na palavra principal', 3 <= len(ts) <= 6 and all(0.9 <= t_ <= 3.2 for t_, _ in ts) and len(fortes) >= 1 and abs(fortes[0] - 1.8) < 0.25, str(ts))
+for mod in ('premium', 'caixa', 'impacto', *textos.TITULOS_COMPOSTOS):
+    ro = textos.Roteiro(tk, 6.0, '#FFFFFF', '#8FB0D8'); ro.titulo({'rotulo': 'SAÚDE NA PRAIA', 'tema': 'Inchaço', 'pergunta': 'A culpa é da água de coco?'}, 3.0, mod, t0=2.0)
+    ts = montagem.escolher_tics(ro.tics, 6.0); ok(f'título {mod}: tics a partir da entrada dele', ts and all(2.0 <= t_ < 3.5 for t_, _ in ts) and any(f_ for _, f_ in ts), str(ts))
+ro = textos.Roteiro(tk, 6.0, '#FFFFFF', '#8FB0D8'); ro.gravar(os.path.join(T, 'so_legenda')); ok('legenda corrida não faz tic', not ro.tics)
+# 7) render inteiro pelo motor: com tic a imagem é a mesma e o som ganha as batidas no lugar certo
+import motor
+P2 = os.path.join(T, 'm'); os.makedirs(P2); shutil.copy(tic, os.path.join(P2, 'sfx_tic.wav')); orig = os.path.join(P2, 'original_01.mp4')
+ff('-f', 'lavfi', '-i', 'testsrc2=s=540x960:r=30000/1001:d=6', '-f', 'lavfi', '-i', 'sine=f=300:d=6', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', orig)
+pal = [[{'w': w_, 's': 1 + 0.4 * i_, 'e': 1.3 + 0.4 * i_} for i_, w_ in enumerate(fala)]]
+pl = {'segmentos': [{'palavra_inicio': 0, 'palavra_fim': 4, 'quadro': 'medio'}], 'usar_titulo': True, 'titulo': {'rotulo': 'Rótulo', 'tema': 'Tema', 'pergunta': 'Pergunta?'},
+      'destaques': [{'estilo': 'cascata', 'palavra_inicio': 0, 'palavra_fim': 4, 'linhas': lin(('cuide do', 'pequena'), ('coração', 'grande'), ('todo dia', 'pequena'))}]}
+sai = {}
+for nome, fx in (('sem', None), ('com', {'tic': r3['tic']})):
+    b1, _, dur_, _ = motor._renderizar('m', dict(pl), [orig], pal, 854, {'leg': '#FFFFFF', 'dest': '#8FB0D8'}, os.path.join(P2, 't_' + nome), pasta=P2, sfx=fx); sai[nome] = pcm(b1)
+ok('os textos na tela não mudam com o som', open(os.path.join(P2, 't_sem.ass')).read() == open(os.path.join(P2, 't_com.ass')).read())
+a, b = sai['sem'], sai['com']; n = min(len(a), len(b)); alta = lambda v: np.abs(np.diff(v[:n], 2)); m = alta(b); bat = np.where(m > 8 * np.percentile(alta(a), 99))[0] / 48000
+grupos = [bat[0]] + [q for p_, q in zip(bat, bat[1:]) if q - p_ > 0.05] if len(bat) else []
+ok('o áudio final ganhou as batidas, uma por palavra', 3 <= len(grupos) <= 10, str([round(float(q), 2) for q in grupos]))
+ok('mesma duração com e sem tic', abs(len(a) - len(b)) < 2400)
 print(f'\n{sum(R)} de {len(R)} testes passaram'); sys.exit(0 if all(R) else 1)

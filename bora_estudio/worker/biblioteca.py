@@ -1,6 +1,6 @@
 """Biblioteca de assets do Bora Studio (Drive: Bora Claude / Biblioteca / SoundFX e Fontes).
 
-Hoje: efeitos sonoros automáticos (whoosh nos cortes de história, pop nos destaques). As fontes ficam catalogadas
+Hoje: efeitos sonoros automáticos (tic em cada palavra que entra nos destaques e no título, whoosh nos cortes de história, pop nos destaques). As fontes ficam catalogadas
 (listar_fontes) pra entrar nos estilos de texto por cliente.
 
 Só o VPS fala com o Drive. Cada som é aparado, normalizado (pico fixo) e tem o ponto de impacto medido; o resultado vai pra pasta
@@ -16,11 +16,12 @@ import drive
 PASTA = os.environ.get('BORA_BIBLIOTECA_NOME', 'Biblioteca')
 CACHE = os.path.join(os.environ.get('BORA_TRABALHO', '/trabalho'), '_biblioteca')
 SR = 48000
-PADRAO = {'whoosh': os.environ.get('BORA_SFX_WHOOSH', 'Classic, Airy'), 'pop': os.environ.get('BORA_SFX_POP', 'Pop 7')}
-PALAVRAS = {'whoosh': ('whoosh', 'swoosh'), 'pop': ('pop',)}                 # plano B: qualquer arquivo com essas palavras no nome
-PICO_DB = {'whoosh': float(os.environ.get('BORA_SFX_WHOOSH_DB', '-18')), 'pop': float(os.environ.get('BORA_SFX_POP_DB', '-15'))}   # pico, em dBFS
-MAX_S = {'whoosh': 1.3, 'pop': 0.6}                                            # duração máxima (o resto é cortado, com fade)
+PADRAO = {'whoosh': os.environ.get('BORA_SFX_WHOOSH', 'Classic, Airy'), 'pop': os.environ.get('BORA_SFX_POP', 'Pop 7'), 'tic': os.environ.get('BORA_SFX_TIC', 'Click 5')}
+PALAVRAS = {'whoosh': ('whoosh', 'swoosh'), 'pop': ('pop',), 'tic': ('click', 'clique', 'tick')}                 # plano B: qualquer arquivo com essas palavras no nome
+PICO_DB = {'whoosh': float(os.environ.get('BORA_SFX_WHOOSH_DB', '-18')), 'pop': float(os.environ.get('BORA_SFX_POP_DB', '-15')), 'tic': float(os.environ.get('BORA_SFX_TIC_DB', '-26'))}   # pico, em dBFS (no tic, a força do estalo: ver _forca)
+MAX_S = {'whoosh': 1.3, 'pop': 0.6, 'tic': 0.07}                                # duração máxima (o resto é cortado, com fade). Tic: só a primeira batida (o clique do mouse faz duas, aperta e solta)
 FADE_S = 0.12
+MODOS = {'tic': ('tic',), 'tic_whoosh': ('tic', 'whoosh')}                      # escolha do app (original_meta.sfx); true, dos vídeos antigos = whoosh e pop
 
 def _pasta_biblioteca(sub):
     raiz = drive.achar_pasta(PASTA)
@@ -73,6 +74,11 @@ def _decodificar(arq):
     x = np.frombuffer(raw, np.float32)
     return x[: len(x) // 2 * 2].reshape(-1, 2).copy()
 
+def _forca(x):
+    """Volume do trecho de 10 ms mais forte, só de 800 Hz pra cima (é onde o tic se destaca da voz)."""
+    m = x.mean(axis=1); F = np.fft.rfft(m); F[np.fft.rfftfreq(len(m), 1 / SR) < 800] = 0; w = int(0.01 * SR)
+    return float(np.sqrt(np.convolve(np.fft.irfft(F, len(m)) ** 2, np.ones(w) / w).max())) + 1e-9
+
 def processar(origem, destino, tipo):
     """Apara o silêncio do começo, limita a duração (fade no fim), leva o pico a PICO_DB e grava WAV 24 bits estéreo.
     Devolve o segundo (dentro do arquivo gravado) em que o som tem o impacto: é nele que o corte ou destaque acontece."""
@@ -81,11 +87,14 @@ def processar(origem, destino, tipo):
     env = np.abs(x).max(axis=1)
     audivel = np.where(env > 10 ** (-55 / 20))[0]
     ini = max(0, int(audivel[0]) - int(0.01 * SR)) if len(audivel) else 0
+    if tipo == 'tic': ini = max(0, int(np.argmax(env > 0.35 * env.max())) - int(0.004 * SR))      # começa na batida, sem o ar da gravação antes
     x = x[ini: ini + int(MAX_S[tipo] * SR)]
     pico = float(np.abs(x).max())
     if pico <= 1e-6: raise RuntimeError('efeito sonoro sem sinal: ' + os.path.basename(origem))
-    x = x * (10 ** (PICO_DB[tipo] / 20) / pico)
-    n = len(x); fo, fi = min(int(FADE_S * SR), n // 2), min(int(0.003 * SR), n // 2)
+    if tipo == 'tic':                                      # estalo curto: o pico engana (uma tecla some, um bipe grita), então o volume é igualado pelo que se ouve
+        x = x * min(10 ** (PICO_DB['tic'] / 20) / _forca(x), 10 ** (-6 / 20) / pico)
+    else: x = x * (10 ** (PICO_DB[tipo] / 20) / pico)
+    n = len(x); fo, fi = min(int((0.025 if tipo == 'tic' else FADE_S) * SR), n // 2), min(int(0.003 * SR), n // 2)
     if fo: x[n - fo:] *= np.cos(np.linspace(0, np.pi / 2, fo))[:, None] ** 2
     if fi: x[:fi] *= np.linspace(0, 1, fi)[:, None]
     suave = np.convolve(np.abs(x).max(axis=1), np.ones(int(0.01 * SR)) / int(0.01 * SR), mode='same')
@@ -95,11 +104,11 @@ def processar(origem, destino, tipo):
     if r.returncode: raise RuntimeError('não consegui gravar o efeito sonoro: ' + r.stderr.decode()[-120:])
     return round(pico_s, 3)
 
-def preparar_sfx(pasta_projeto):
-    """Baixa (com cache) e prepara o whoosh e o pop; grava na pasta do projeto. Devolve {tipo: {arquivo, pico_s, origem}}."""
+def preparar_sfx(pasta_projeto, modo=True):
+    """Baixa (com cache) e prepara os sons do modo escolhido (MODOS); grava na pasta do projeto. Devolve {tipo: {arquivo, pico_s, origem}}."""
     itens = listar('SoundFX')
     saida = {}
-    for tipo in ('whoosh', 'pop'):
+    for tipo in MODOS.get(modo, ('whoosh', 'pop')):
         f = escolher(tipo, itens)
         cru = _cru(f, 'sfx')
         dest = os.path.join(pasta_projeto, f'sfx_{tipo}.wav')

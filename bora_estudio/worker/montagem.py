@@ -576,6 +576,27 @@ def eventos_sfx(pcs, destaques_t, dur):
         if 0.3 <= t <= dur - 0.3 and t - ult_p >= 0.8 and all(abs(t - w) > 0.35 for w in ws): ps.append(round(t, 3)); ult_p = t
     return sorted([(w, 'whoosh') for w in ws] + [(p, 'pop') for p in ps])
 
+TIC_VAO = 0.09                                          # dois tics mais juntos que isso viram um só (senão soa como falha)
+def escolher_tics(tics, dur):
+    """[(segundo, principal)] em ordem, sem dois grudados: no empate fica o da palavra principal."""
+    out = []
+    for t, forte in sorted(tics):
+        if not 0 <= t <= dur - 0.2: continue
+        if out and t - out[-1][0] < TIC_VAO: out[-1] = (out[-1][0], out[-1][1] or forte)
+        else: out.append((t, forte))
+    return out
+
+def faixa_tics(tics, wav, pico_s, dur, destino, sr=48000):
+    """Uma faixa só com todos os tics (um arquivo por tic estouraria as entradas do ffmpeg). A palavra principal bate cheia, as outras 4 dB abaixo, e o tom
+    varia um pouquinho de uma pra outra, pra não soar como máquina. A batida cai 40 ms depois do começo da entrada, quando a palavra já aparece."""
+    x = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', wav, '-ac', '2', '-ar', str(sr), '-f', 'f32le', '-'], capture_output=True, check=True).stdout, np.float32).reshape(-1, 2)
+    evs = escolher_tics(tics, dur); fx = np.zeros((int(dur * sr) + 1, 2), np.float32)
+    for k, (t, forte) in enumerate(evs):
+        v = (1.0, 0.95, 1.04, 0.98)[k % 4]; q = np.arange(0, len(x) - 1, v); y = np.stack([np.interp(q, np.arange(len(x)), x[:, c]) for c in (0, 1)], 1) * (1.0 if forte else 0.63)
+        a = max(0, int((t + 0.04 - pico_s / v) * sr)); y = y[:len(fx) - a]; fx[a:a + len(y)] += y
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(sr), '-ac', '2', '-i', '-', '-c:a', 'pcm_s24le', destino], input=fx.tobytes(), check=True)
+    return evs
+
 def misturar_sfx(bruto, ganho, sfx, saida, codec=('-c:a', 'aac', '-b:a', '256k')):
     """AAC final = voz (ganho fixo, como sempre) + efeitos em tempos marcados. sfx: [(inicio_s, arquivo_wav)].
     Só soma: a voz não passa por EQ nem compressor; o limitador de picos é o mesmo de antes."""

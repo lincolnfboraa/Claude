@@ -553,10 +553,13 @@ async function pedirCena(id,s){const v=vid(id),a=vatual(v),t=s?`Mostrar ${s} s d
  await q(sb.from('versoes').insert({projeto_id:id,numero:a.n+1,status:'editando',resumo:t}));
  await q(sb.from('projetos').update({status:'editando'}).eq('id',id));delete S.parecer[id];await recarregar();toast('A v'+(a.n+1)+' entrou na fila')}
 const ESTTXT=[['variado','Variado'],['cascata','Cascata'],['empilhado','Empilhado'],['manuscrito','Manuscrito'],['foco','Foco'],['classico','Clássico']];
-function blocoTextos(id){return `<div class="ln" style="display:block;padding:14px 2px"><span class="tx"><b>Estilo dos destaques e do título</b><small style="white-space:normal">Variado mistura os quatro estilos no mesmo vídeo. Refaz só os textos, sem gastar IA.</small></span><div class="chips" style="margin-top:8px">${ESTTXT.map(([k,n])=>`<button class="chip" data-esttxt="${id}:${k}">${n}</button>`).join('')}</div></div>`}
-async function pedirTextos(id,e){const v=vid(id),a=vatual(v),nome=(ESTTXT.find(x=>x[0]===e)||[])[1],t='Trocar o estilo dos destaques e do título: '+nome;
+function blocoTextos(id){return `<div class="ln" style="display:block;padding:14px 2px"><span class="tx"><b>Estilo dos destaques e do título</b><small style="white-space:normal">Variado mistura os quatro estilos no mesmo vídeo. Refaz só os textos, sem gastar IA.</small></span><div class="chips" style="margin-top:8px">${ESTTXT.map(([k,n])=>`<button class="chip" data-esttxt="${id}:${k}">${n}</button>`).join('')}</div></div>
+ <div class="ln" style="display:block;padding:14px 2px"><span class="tx"><b>Som nas letras</b><small style="white-space:normal">Agora: ${somNome((vid(id).media||{}).sfx||false)}. Refaz só o som, sem gastar IA.</small></span><div class="chips" style="margin-top:8px">${SONS.map(([k,n])=>`<button class="chip" data-somtxt="${id}:${k}">${n}</button>`).join('')}</div></div>`}
+const pedirSom=(id,k)=>novaSemIA(id,'Trocar os efeitos sonoros: '+somNome(k),n=>`Mesma edição da v${n}, com os efeitos sonoros: ${somNome(k)}.`,m=>{if(k)m.sfx=k;else delete m.sfx});
+const pedirTextos=(id,e)=>{const nome=(ESTTXT.find(x=>x[0]===e)||[])[1];return novaSemIA(id,'Trocar o estilo dos destaques e do título: '+nome,n=>`Mesma edição da v${n}, com os destaques e o título no estilo ${nome.toLowerCase()}.`,m=>{m.textos=e;m.so_formato.textos=e})};
+async function novaSemIA(id,t,resumo,mexe){const v=vid(id),a=vatual(v);
  const {data,error}=await sb.from('projetos').select('original_meta').eq('id',id).single();if(error)throw error;
- const m=data.original_meta||{},k='roteiro_v'+a.n;m.textos=e;m.so_formato={para:a.n+1,textos:e,resumo:`Mesma edição da v${a.n}, com os destaques e o título no estilo ${nome.toLowerCase()}.`};
+ const m=data.original_meta||{},k='roteiro_v'+a.n;m.so_formato={para:a.n+1,resumo:resumo(a.n)};mexe(m);
  if(m[k]&&(m[k].partes||[]).length)m['roteiro_v'+(a.n+1)]=m[k];
  await q(sb.from('projetos').update({original_meta:m}).eq('id',id));
  await q(sb.from('versoes').update({feedback:t+', mantendo a mesma edição.',status:'ajuste',sugerir_dna:false}).eq('id',a.id));
@@ -655,8 +658,10 @@ function assertividade(){const pares=[],eds=[];todos().forEach(v=>{const m=v.med
  if(!eds.length)return '';const med=a=>(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1).replace('.',',');
  return `<small style="display:block;opacity:.7;margin-top:8px">Média das suas notas: ${med(eds)} (${eds.length} versões)${pares.length?` · a IA erra em média ${med(pares)} ponto(s) em relação a você`:''}</small>`}
 function listaVerif(t,arr){return `<h3 class="rot">${esc(t)}</h3><div class="lst">${arr.map(x=>`<div class="ln"><span style="width:22px;text-align:center;font-weight:700;color:${x.ok===true?'var(--ok)':x.ok===false?'var(--warn)':'var(--faint)'}">${x.ok===true?'✓':x.ok===false?'!':'·'}</span><span class="tx"><b style="font-size:14px">${esc(x.item)}</b><small>${esc(x.detalhe)}</small></span></div>`).join('')}</div>`}
-function blocoSfx(){return `<h3 class="rot">Efeitos sonoros</h3><button class="dobra" data-sfx>${S.sfx?'Ligados: whoosh nas trocas e pop nos destaques':'Desligados'}<span class="bolas"><i style="background:${S.sfx?'#4CAF7D':'#555'}"></i></span></button>
- <small style="color:var(--sub);display:block;margin-top:6px">Entram numa faixa separada, em volume baixo. A voz não muda.</small>`}
+const SONS=[['','Sem som'],['tic','Tic nas letras'],['tic_whoosh','Tic e whoosh nos cortes']];
+function somNome(x){return x===true?'whoosh nos cortes e pop nos destaques':x?SONS.find(o=>o[0]===x)[1].toLowerCase():'sem som'}
+function blocoSfx(){return `<h3 class="rot">Efeitos sonoros</h3><div class="chips">${SONS.map(([k,n])=>`<button class="chip" style="${(S.sfx||'')===k?'background:var(--l,#FF5E16);color:#fff':''}" data-sfx="${k}">${n}</button>`).join('')}</div>
+ <small style="color:var(--sub);display:block;margin-top:6px">${S.sfx===true?'Hoje: '+somNome(true)+'. ':''}O tic toca quando cada palavra do título e dos destaques entra. A legenda corrida fica sem som e a voz não muda.</small>`}
 function blocoGancho(c,todas){const g=S.gancho;
  return `<h3 class="rot">Gancho</h3><textarea id="gfrase" rows="2" placeholder="Título do gancho, exatamente como deve aparecer (opcional). Vazio: a IA cria. Ideias e observações vão no briefing.">${esc(g.frase||'')}</textarea>
   <div class="chips">${GANCHOS.map((x,i)=>`<button class="chip" data-gsug="${i}">${esc(x)}</button>`).join('')}</div>
@@ -671,11 +676,11 @@ function bibNome(n){return n.replace(/^ES_/,'').replace(/ - Epidemic Sound/,'').
 function sheetBiblioteca(){const b=S.bib;const cab=`<div class="grab"></div><div class="sh"><span style="width:40px"></span><b>Biblioteca</b><button data-close>OK</button></div>`;
  if(!b)return cab+`<p class="vazio">Abrindo a biblioteca do Drive…</p>`;if(b.erro)return cab+`<div class="aviso"><b>Não consegui abrir</b>${esc(b.erro)}</div>`;
  const grupos=['Todos',...[...new Set(b.sons.map(x=>bibGrupo(x.nome)))]];const lista=b.sons.filter(x=>S.bibGrupo==='Todos'||bibGrupo(x.nome)===S.bibGrupo)
-  .sort((a,z)=>((b.escolhidos.whoosh===z.id||b.escolhidos.pop===z.id)-(b.escolhidos.whoosh===a.id||b.escolhidos.pop===a.id))||a.nome.localeCompare(z.nome));
- return cab+`<h3 class="rot">Efeitos sonoros</h3><p class="nota">Toque no som pra ouvir. <b>Whoosh</b> entra nas trocas de história e <b>Pop</b> no começo dos destaques. A troca vale a partir do próximo vídeo com efeitos ligados.</p>
+  .sort((a,z)=>(Object.values(b.escolhidos).includes(z.id)-Object.values(b.escolhidos).includes(a.id))||a.nome.localeCompare(z.nome));
+ return cab+`<h3 class="rot">Efeitos sonoros</h3><p class="nota">Toque no som pra ouvir. <b>Tic</b> toca quando cada palavra do título e dos destaques entra (só a primeira batida do som, no volume certo) e <b>Whoosh</b> nas trocas de história. A troca vale a partir do próximo vídeo com efeitos ligados.</p>
   <div class="chips">${grupos.map(g=>`<button class="chip ${S.bibGrupo===g?'on':''}" style="${S.bibGrupo===g?'background:var(--l,#FF5E16);color:#fff':''}" data-bgrupo="${esc(g)}">${esc(g)}</button>`).join('')}</div>
   <div class="lst">${lista.map(x=>`<div class="ln bsom"><button class="bplay" data-bplay="${x.id}" aria-label="Ouvir">${SV(I.play)}</button><span class="tx"><b>${esc(bibNome(x.nome))}</b></span>
-   <button class="bpick ${b.escolhidos.whoosh===x.id?'on':''}" data-bsom="whoosh:${x.id}">Whoosh</button><button class="bpick ${b.escolhidos.pop===x.id?'on':''}" data-bsom="pop:${x.id}">Pop</button></div>`).join('')||'<p class="vazio">Nenhum som nessa pasta.</p>'}</div>
+   <button class="bpick ${b.escolhidos.whoosh===x.id?'on':''}" data-bsom="whoosh:${x.id}">Whoosh</button><button class="bpick ${b.escolhidos.tic===x.id?'on':''}" data-bsom="tic:${x.id}">Tic</button></div>`).join('')||'<p class="vazio">Nenhum som nessa pasta.</p>'}</div>
   <h3 class="rot">Fontes</h3><p class="nota">Toque na família pra ver a frase do gancho. Fontes variáveis (um arquivo com todos os pesos) não funcionam no motor de texto: use as versões estáticas.</p>
   <div class="lst">${b.fontes.map(g=>`<div class="ln bfonte" style="display:block"><button data-bfonte="${g.id}" style="width:100%;text-align:left;display:flex;align-items:center;gap:8px"><span class="tx"><b>${esc(g.familia)}</b><small>${g.arquivos} arquivo${g.arquivos>1?'s':''}${g.variavel?' · variável':''}</small></span><span class="seta">›</span></button>${S.bibImg[g.id]?`<img src="${S.bibImg[g.id]}" alt="${esc(g.familia)}">`:''}</div>`).join('')||'<p class="vazio">Nenhuma fonte nessa pasta.</p>'}</div>`}
 function bibSheet(){const sc=$('#sheet').scrollTop;sheet(sheetBiblioteca());$('#sheet').scrollTop=sc}
@@ -686,7 +691,7 @@ let _aud=null;
 async function tocarSom(id){try{if(_aud){_aud.pause();_aud=null}if(!S.bibAud[id])S.bibAud[id]=URL.createObjectURL(await bibGet('/biblioteca/som?id='+encodeURIComponent(id),true));_aud=new Audio(S.bibAud[id]);await _aud.play()}catch(e){toast('Não consegui tocar: '+e.message)}}
 async function escolherSom(ref){const[tipo,id]=ref.split(':');try{const tok=(await sb.auth.getSession()).data.session.access_token;
  const r=await fetch(`${EDITOR}/biblioteca/escolher`,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({tipo,id})});const j=await r.json();if(!r.ok)throw new Error(j.erro||'erro');
-  S.bib.escolhidos[tipo]=id;bibSheet();toast((tipo==='pop'?'Pop':'Whoosh')+' agora é '+bibNome(j.nome))}catch(e){toast('Não consegui trocar: '+e.message)}}
+  S.bib.escolhidos[tipo]=id;bibSheet();toast(({tic:'Tic',pop:'Pop'}[tipo]||'Whoosh')+' agora é '+bibNome(j.nome))}catch(e){toast('Não consegui trocar: '+e.message)}}
 async function verFonte(id){if(S.bibImg[id]){delete S.bibImg[id];return bibSheet()}try{S.bibImg[id]=URL.createObjectURL(await bibGet('/biblioteca/fonte?id='+encodeURIComponent(id),true));bibSheet()}catch(e){toast('Não consegui abrir a fonte: '+e.message)}}
 function sheetStatus(){const l=emProducao();return `<div class="grab"></div><div class="sh"><span style="width:40px"></span><b>Em produção</b><button data-close>OK</button></div>
  ${l.length?`<div class="lst">${l.map(v=>`<button class="ln" data-stgo="${v.id}">${anel(pct(v),48)}<span class="tx"><b>${esc(v.tema)} · ${esc(cli(v.cli).nome)}</b><small>${esc(fase(v))}${falta(v)?' · '+esc(falta(v)):''}</small></span><span class="seta">›</span></button>`).join('')}</div>
@@ -795,7 +800,7 @@ async function pedirAjuste(id,t){const v=vid(id),a=vatual(v),capa=S.capaF[id],fs
  if(S.gAj===id){const {data}=await sb.from('projetos').select('original_meta').eq('id',id).single();const m=(data&&data.original_meta)||{};
   const fr=(S.gancho.frase||'').trim();m.gancho={template:S.gancho.template,frase:fr||undefined};m.sfx=S.sfx||undefined;
   await q(sb.from('projetos').update({original_meta:m,cores_texto:{...S.cores}}).eq('id',id));
-  t+=`\n[Gancho escolhido no app: template ${S.gancho.template}${fr?`, frase "${fr}"`:''}; cores legenda ${S.cores.leg}, destaque ${S.cores.dest}${S.gancho.template==='caixa'?', caixa '+S.cores.caixa:''}; efeitos sonoros ${S.sfx?'ligados':'desligados'}]`;
+  t+=`\n[Gancho escolhido no app: template ${S.gancho.template}${fr?`, frase "${fr}"`:''}; cores legenda ${S.cores.leg}, destaque ${S.cores.dest}${S.gancho.template==='caixa'?', caixa '+S.cores.caixa:''}; efeitos sonoros: ${somNome(S.sfx)}]`;
   S.gAj=null;S.sfx=false;S.cores=null;S.gancho={template:'ia',frase:''}}
  await q(sb.from('versoes').update({feedback:t,status:'ajuste',sugerir_dna:S.sugerir}).eq('id',a.id));
  await q(sb.from('versoes').insert({projeto_id:v.id,numero:a.n+1,status:'editando',resumo:'Ajuste da v'+a.n}));
@@ -804,7 +809,7 @@ async function pedirAjuste(id,t){const v=vid(id),a=vatual(v),capa=S.capaF[id],fs
 document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if(!b||b.disabled)return;const d=b.dataset||{};
  {document.querySelectorAll('[data-corrtxt]').forEach(el=>{const[id,k]=el.dataset.corrtxt.split(':');if(S.corrRot[id])S.corrRot[id][k]=el.value});document.querySelectorAll('[data-seltxt]').forEach(el=>{const[id,k]=el.dataset.seltxt.split(':');if(S.sel[id]&&S.sel[id][+k])S.sel[id][+k].texto=el.value});const gf=$('#gfrase');if(gf)S.gancho.frase=gf.value;const aj=$('#aj');if(aj&&!('enviar' in d))S.ajTxt=aj.value;const bf=$('#briefing');if(bf)S.briefing=bf.value}
  if(d.gtpl){S.gancho.template=d.gtpl;return reRender()}
- if('sfx' in d){S.sfx=!S.sfx;return reRender()}
+ if('sfx' in d){S.sfx=d.sfx||false;return reRender()}
  if(d.rmcapa){delete S.capaF[d.rmcapa];return reRender()}
  if(d.q4k){S.q4k=d.q4k;return reRender()}
  if('biblioteca' in d)return abrirBiblioteca();
@@ -813,7 +818,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if
  if(d.bsom)return escolherSom(d.bsom);
  if(d.bfonte)return verFonte(d.bfonte);
  if(d.gsug){S.gancho.frase=GANCHOS[+d.gsug];reRender();const gf=$('#gfrase');if(gf){gf.focus();const k=gf.value.indexOf('...');if(k>=0)gf.setSelectionRange(k,k+3)}return}
- if(d.gaj){const v=vid(d.gaj),g=(v.media||{}).gancho||{},cc=cli(v.cli),vc=v.cores||{};S.gAj=d.gaj;S.sfx=!!(v.media||{}).sfx;S.gancho={template:g.template||'ia',frase:g.frase||''};
+ if(d.gaj){const v=vid(d.gaj),g=(v.media||{}).gancho||{},cc=cli(v.cli),vc=v.cores||{};S.gAj=d.gaj;S.sfx=(v.media||{}).sfx||false;S.gancho={template:g.template||'ia',frase:g.frase||''};
   S.cores={leg:vc.leg||cc.texto.legenda||'#FFFFFF',dest:vc.dest||cc.texto.destaque||'#FFFFFF',caixa:vc.caixa||cc.texto.caixa||'#1E2A47'};return reRender()}
  if(b.id==='dim'||'close' in d)return close();
  if(d.tab){S.tab=d.tab;S.stack=[{v:d.tab}];render()}
@@ -859,6 +864,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if
    const r=await fetch(`${EDITOR}/projeto/${d.descartar}/descartar`,{method:'POST',headers:{Authorization:'Bearer '+tok}});const j=await r.json();if(!r.ok)throw new Error(j.erro||'o servidor recusou');
    S.stack=[{v:S.tab}];await recarregar();toast('Vídeo descartado')}catch(e){toast('Não consegui descartar: '+e.message)}})()}
  else if(d.fmt){const ms=$('#modoseg');if(ms)S.modo.segundos=+ms.value;S.formato=d.fmt;reRender()}
+ else if(d.somtxt){const [i,k]=d.somtxt.split(':');b.disabled=true;pedirSom(i,k).catch(x=>{b.disabled=false;toast('Não enviou: '+x.message)})}
  else if(d.esttxt){const [i,e]=d.esttxt.split(':');b.disabled=true;pedirTextos(i,e).catch(x=>{b.disabled=false;toast('Não enviou: '+x.message)})}
  else if(d.cena){const [i,s]=d.cena.split(':');b.disabled=true;pedirCena(i,+s).catch(e=>{b.disabled=false;toast('Não enviou: '+e.message)})}
  else if(d.trocafmt){const [i,f]=d.trocafmt.split(':');b.disabled=true;trocarFormato(i,f).catch(e=>{b.disabled=false;toast('Não enviou: '+e.message)})}
