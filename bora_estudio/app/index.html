@@ -260,6 +260,7 @@ textarea::placeholder{color:var(--faint)}
 .toast{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:50%;z-index:40;transform:translate(-50%,-90px);transition:transform .35s;padding:12px 18px;border-radius:22px;
   font-size:13.5px;font-weight:500;max-width:calc(100% - 40px);text-align:center;background:rgba(18,25,38,.92);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 0 0 1px rgba(242,234,223,.12)}
 .toast.on{transform:translate(-50%,0)}
+.novav{position:absolute;top:calc(74px + env(safe-area-inset-top,0px));left:50%;z-index:39;transform:translateX(-50%);height:44px;padding:0 18px;border-radius:22px;white-space:nowrap;background:var(--beige);color:#072740;font-weight:600;font-size:14px;box-shadow:0 10px 24px rgba(4,6,11,.55)}
 .tl .ln{align-items:flex-start}.tl .dot{width:10px;height:10px;border-radius:50%;background:var(--orange);margin-top:6px;flex:none}
 .tl .dot.revisao{background:var(--warn)}.tl .dot.aprovada{background:var(--ok)}.tl .dot.editando{background:var(--beige)}
 .fb{display:block;margin-top:8px;font-size:13px;padding:10px 12px;border-radius:12px;background:var(--orange-soft);color:var(--txt);line-height:1.45}
@@ -1061,6 +1062,7 @@ async function pedirAjuste(id,t){const v=vid(id),a=vatual(v);await enviarAnexos(
 
 document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if(!b||b.disabled)return;const d=b.dataset||{};
  {document.querySelectorAll('[data-corrtxt]').forEach(el=>{const[id,k]=el.dataset.corrtxt.split(':');if(S.corrRot[id])S.corrRot[id][k]=el.value});document.querySelectorAll('[data-seltxt]').forEach(el=>{const[id,k]=el.dataset.seltxt.split(':');if(S.sel[id]&&S.sel[id][+k])S.sel[id][+k].texto=el.value});const gf=$('#gfrase');if(gf)S.gancho.frase=gf.value;const aj=$('#aj');if(aj&&!('enviar' in d))S.ajTxt=aj.value;const bf=$('#briefing');if(bf)S.briefing=bf.value}
+ if(d.novav){const t=S.stack[S.stack.length-1].v.split(':');if(t[0]==='nova')return toast('Envie ou saia do novo projeto antes, pra não perder os vídeos');if($('#frtxt'))salvaFrase(etId(),S.frE,$('#frtxt').value);if(etK()==='roteiro')salvaTextos(etId());return recarregaApp(['video','etapa'].includes(t[0])?'#v='+t[1]:'')}
  if(cliqueEtapas(d,b))return;
  if(d.gtpl){S.gancho.template=d.gtpl;return reRender()}
  if('sfx' in d){S.sfx=d.sfx||false;return reRender()}
@@ -1194,7 +1196,14 @@ function atualizar(){if(document.hidden||!DB.clientes.length)return;
  carregarTudo().then(reRender).catch(()=>{})}
 // com vídeo em produção confere a cada 8 s; sem nada rodando, a cada 30 s; ao voltar pro app, atualiza na hora
 let _ultSaude=0;(function ciclo(){if(Date.now()-_ultSaude>60000&&!document.hidden&&typeof sb!=='undefined'){_ultSaude=Date.now();carregarSaude().then(()=>{if(['inicio','ajustes'].includes(S.stack[S.stack.length-1].v)&&!$('#sheet').classList.contains('on'))reRender()})}let prod=0;try{prod=emProducao().length}catch(e){}setTimeout(()=>{atualizar();ciclo()},prod?8000:30000)})();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)atualizar()});
+/* o app fica aberto por horas no celular: quando sai versão nova, recarrega sozinho nas telas de lista e avisa quando você está no meio de algo */
+const NV={src:(document.currentScript||{}).textContent||'',t:Date.now(),tem:false};
+const recarregaApp=h=>{sessionStorage.nv=NV.k;history.replaceState(null,'',location.pathname+h);location.reload()};      // uma vez só por versão: nunca fica recarregando em círculo
+async function versaoNova(){if(!NV.src||document.hidden||(!NV.tem&&Date.now()-NV.t<6e4))return;NV.t=Date.now();if(!NV.tem){try{const r=await fetch(location.pathname,{cache:'no-cache'}),h=await r.text();let k=0;for(let i=0;i<h.length;i++)k=(k*31+h.charCodeAt(i))|0;NV.k=String(k);NV.tem=r.ok&&h.includes('sb.auth.getSession()')&&!h.includes(NV.src)&&sessionStorage.nv!==NV.k}catch(_){return}}
+ if(!NV.tem)return;const livre=S.stack.length===1&&!['login','carregando','erro'].includes(S.stack[0].v)&&!$('#sheet').classList.contains('on');if(livre)return recarregaApp('');
+ if(!$('.novav')){const b=document.createElement('button');b.className='novav';b.textContent='Tem versão nova do app. Atualizar';b.dataset.novav='1';document.querySelector('.phone').append(b)}}
+setInterval(versaoNova,6e4);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){atualizar();versaoNova()}});
 window.addEventListener('pageshow',()=>atualizar());window.addEventListener('focus',()=>atualizar());
 function b64u(s){s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s+'='.repeat((4-s.length%4)%4));return Uint8Array.from(b,c=>c.charCodeAt(0))}
 async function ativarPush(){try{
