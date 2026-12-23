@@ -592,17 +592,64 @@ def escolher_tics(tics, dur):
         else: out.append((t, forte))
     return out
 
-def faixa_tics(tics, wav, pico_s, dur, destino, sr=48000, apoio=None):
-    """Uma faixa só com todos os tics (um arquivo por tic estouraria as entradas do ffmpeg). A palavra principal leva o tic seco; as de apoio, a
-    tecla (apoio = (wav, pico_s)) ou, sem ela, o mesmo tic 4 dB abaixo. O tom varia um pouquinho de uma pra outra, pra não soar como máquina. A batida cai 40 ms depois do começo da entrada, quando a palavra já aparece."""
+def forca_das_trocas(pcs, info, rostos=None, deitado=False):
+    """[(segundo, força)] de cada corte: outro take vale 2, mais o quanto o ROSTO muda de lugar e de tamanho na tela de um lado pro outro do corte (o que o olho percebe).
+    info: {arquivo: (largura, altura, ...)}. Corte de pausa no mesmo enquadramento fica perto de 0."""
+    import enquadramento
+    enqs = ENQ_H if deitado else ENQ
+    def face(p, fim):
+        ai, fa, fb, quadro = p; W, H = info[ai][0], info[ai][1]; q_, _, foco = str(quadro).partition('@'); z, fy = enqs.get(q_, enqs['medio']); r = (rostos or {}).get(str(ai)) or []
+        cx = enquadramento.caixas_do_trecho(r, fa / FPS, fb / FPS)
+        if foco in ('esq', 'dir') and cx: cx = [c for c in cx if (c[0] + c[2] / 2 < 0.5) == (foco == 'esq')] or cx
+        cw, ch, x, y = enquadramento.recorte(W, H, z, fy, cx, deitado); t = (fb if fim else fa) / FPS
+        perto = [(abs(q - t), cs) for q, cs in r if cs and abs(q - t) <= 1.2]
+        c = max(min(perto, key=lambda k: k[0])[1], key=lambda c: c[2] * c[3]) if perto else (0.4, 0.3, 0.2, 0.12)      # sem rosto medido: compara só o recorte
+        return ((c[0] + c[2] / 2) * W - x) / cw, ((c[1] + c[3] / 2) * H - y) / ch, c[3] * H / ch
+    out, t = [], 0.0
+    for a, b in zip(pcs, pcs[1:]):
+        t += (a[2] - a[1]) / FPS; (x0, y0, h0), (x1, y1, h1) = face(a, True), face(b, False)
+        out.append((round(t, 3), round((2.0 if a[0] != b[0] else 0.0) + min(2.0, 3 * float(np.hypot(x1 - x0, y1 - y0)) + 2 * abs(float(np.log(max(h1, 1e-3) / max(h0, 1e-3))))), 3)))
+    return out
+
+TROCA_MIN, TROCA_VAO = 0.6, 6.0                          # força mínima pra merecer som (medido na Fabiola: troca de zoom leve 0,3; close bem marcado 0,7 a 1,2), e segundos entre um som e outro
+def trocas_principais(forcas, dur, ocupados=()):
+    """Só as trocas mais fortes levam som: a mais forte primeiro, com 6 s entre elas e no máximo uma a cada 15 s de vídeo. Vídeo sem nenhuma troca forte: só a maior das leves. ocupados: instantes que já têm outro som igual."""
+    out = []; serve = [f for t, f in forcas if 0.5 <= t <= dur - 0.5]; forte = max(serve, default=0) >= TROCA_MIN; piso, teto = (TROCA_MIN, max(1, round(dur / 15))) if forte else (0.2, 1)
+    for t, f in sorted(forcas, key=lambda k: (-k[1], k[0])):
+        if f >= piso and 0.5 <= t <= dur - 0.5 and len(out) < teto and all(abs(t - o) >= TROCA_VAO for o in out) and all(abs(t - o) > 0.35 for o in ocupados): out.append(t)
+    return sorted(out)
+
+def batidas(tics, dur, sons):
+    """[(segundo, som)]: em cada destaque (ou título) um dos sons escolhidos, revezando. O tic marca todas as palavras principais; câmera e clique batem uma vez só, na principal
+    (ou na última, quando todas são), e as outras palavras ficam com a tecla. sons: {'destaque:<escolha>': [nomes], 'apoio': [nomes]}"""
+    esc = [k for k in sons if k.startswith('destaque:') and sons[k]]
+    if not esc: return []
+    grupos, out, uso = [], [], {}
+    for t, forte in escolher_tics(tics, dur):
+        if grupos and t - grupos[-1][-1][0] <= 1.0: grupos[-1].append((t, forte))
+        else: grupos.append([(t, forte)])
+    apoio = (sons.get('apoio') or [None])[0]
+    for n, g in enumerate(grupos):
+        k = esc[n % len(esc)]
+        if k == 'destaque:tic': out += [(t, sons[k][0] if f or not apoio else apoio, 1.0 if f or apoio else 0.63) for t, f in g]; continue
+        fortes = [t for t, f in g if f]; alvo = (fortes[0] if len(fortes) < len(g) else fortes[-1]) if fortes else g[-1][0]; uso[k] = uso.get(k, -1) + 1
+        out += [(t, sons[k][uso[k] % len(sons[k])] if t == alvo else apoio, 1.0) for t, _ in g if t == alvo or apoio]
+    return out
+
+def faixa_batidas(evs, arqs, dur, destino, sr=48000):
+    """Uma faixa só com todas as batidas (um arquivo por batida estouraria as entradas do ffmpeg). evs = [(segundo, som, volume)], arqs = {som: (wav, pico_s)}.
+    O tom varia um pouquinho de uma pra outra, pra não soar como máquina. A batida cai 40 ms depois do começo da entrada, quando a palavra já aparece."""
     le = lambda a: np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', a, '-ac', '2', '-ar', str(sr), '-f', 'f32le', '-'], capture_output=True, check=True).stdout, np.float32).reshape(-1, 2)
-    cheio = (le(wav), pico_s, 1.0); leve = (le(apoio[0]), apoio[1], 1.0) if apoio else (cheio[0], pico_s, 0.63)
-    evs = escolher_tics(tics, dur); fx = np.zeros((int(dur * sr) + 1, 2), np.float32)
-    for k, (t, forte) in enumerate(evs):
-        x, pico, vol = cheio if forte else leve; v = (1.0, 0.95, 1.04, 0.98)[k % 4]; q = np.arange(0, len(x) - 1, v); y = np.stack([np.interp(q, np.arange(len(x)), x[:, c]) for c in (0, 1)], 1) * vol
+    pcm = {k: (le(a), p) for k, (a, p) in arqs.items()}; fx = np.zeros((int(dur * sr) + 1, 2), np.float32)
+    for k, (t, som, vol) in enumerate(evs):
+        x, pico = pcm[som]; v = (1.0, 0.95, 1.04, 0.98)[k % 4]; q = np.arange(0, len(x) - 1, v); y = np.stack([np.interp(q, np.arange(len(x)), x[:, c]) for c in (0, 1)], 1) * vol
         a = max(0, int((t + 0.04 - pico / v) * sr)); y = y[:len(fx) - a]; fx[a:a + len(y)] += y
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(sr), '-ac', '2', '-i', '-', '-c:a', 'pcm_s24le', destino], input=fx.tobytes(), check=True)
-    return evs
+
+def faixa_tics(tics, wav, pico_s, dur, destino, sr=48000, apoio=None):
+    """Só tic (principal) e tecla (apoio = (wav, pico_s)); sem a tecla, o apoio é o mesmo tic 4 dB abaixo."""
+    evs = batidas(tics, dur, {'destaque:tic': ['tic'], 'apoio': ['tecla'] if apoio else []}); faixa_batidas(evs, {'tic': (wav, pico_s), **({'tecla': apoio} if apoio else {})}, dur, destino, sr)
+    return escolher_tics(tics, dur)
 
 def misturar_sfx(bruto, ganho, sfx, saida, codec=('-c:a', 'aac', '-b:a', '256k')):
     """AAC final = voz (ganho fixo, como sempre) + efeitos em tempos marcados. sfx: [(inicio_s, arquivo_wav)].

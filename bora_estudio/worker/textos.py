@@ -268,7 +268,7 @@ class Roteiro:
         elif m == 'varre': ts = [t + k * max(14, min(32, 420 // n)) / 1000 for k in ini]
         else: ts = [max(t, q) for q in p['tempos']]
         for q in ts:
-            if q < t1 - 0.1: self.tic(q, p['cor'] == self.DEST)
+            if q < t1 - 0.1: self.tic(q, p['cor'] is self.DEST)      # 'is': com destaque e legenda da mesma cor, só a principal carrega este objeto
 
     def _blocos(self):
         """Legenda de 2 a 4 palavras (até ~22 letras), quebrando em pontuação e pausas."""

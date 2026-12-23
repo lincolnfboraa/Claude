@@ -195,17 +195,22 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
     ro, pl, telas = montar_textos(pl, tokens, dur, cores, pal, vocab)
     ESTADO_TELAS.clear(); ESTADO_TELAS.update(telas)
     lista_sfx = None
-    if sfx:                                                    # efeitos sonoros (opcional por projeto): tic nas letras, whoosh nas trocas de história, pop nos destaques
-        lista_sfx = []
-        for t, tipo in montagem.eventos_sfx(pcs, ro.t_destaques, dur):
-            e = sfx.get(tipo)
-            if e and os.path.exists(os.path.join(pasta, e['arquivo'])): lista_sfx.append((max(0.0, t - float(e.get('pico_s') or 0)), os.path.join(pasta, e['arquivo'])))
-        e, k = sfx.get('tic'), sfx.get('tecla')                # tic na palavra principal e tecla nas de apoio, quando entram nos destaques e no título
-        if e and os.path.exists(os.path.join(pasta, e['arquivo'])):
-            fx = os.path.join(pasta, f'_tics_{altura}.wav'); evs = montagem.faixa_tics(ro.tics, os.path.join(pasta, e['arquivo']), float(e.get('pico_s') or 0), dur, fx,
-                                                                                           apoio=(os.path.join(pasta, k['arquivo']), float(k.get('pico_s') or 0)) if k and os.path.exists(os.path.join(pasta, k['arquivo'])) else None)
-            if evs: lista_sfx.append((0.0, fx)); print(f'tics nas letras: {len(evs)}', flush=True)
-        print(f'efeitos sonoros: {len(lista_sfx)} no vídeo', flush=True)
+    if sfx:                                                    # efeitos sonoros (opcional por projeto): batidas no título e nos destaques, transição só nas trocas de cena principais
+        lista_sfx = []; sons = {}; antigo = {'tic': 'destaque:tic', 'tecla': 'apoio', 'whoosh': 'corte', 'pop': 'pop'}
+        sfx = {k: {**e, 'arquivo': os.path.join(pasta, e['arquivo']), 'pico_s': float(e.get('pico_s') or 0)} for k, e in sfx.items() if e and os.path.exists(os.path.join(pasta, e['arquivo']))}
+        for k, e in sfx.items(): sons.setdefault(e.get('uso') or antigo.get(k, ''), []).append(k)
+        poe = lambda t, k: lista_sfx.append((max(0.0, t - sfx[k]['pico_s']), sfx[k]['arquivo']))
+        for t, tipo in montagem.eventos_sfx(pcs, ro.t_destaques, dur):                      # modo antigo (sfx = true)
+            for k in sons.get({'whoosh': 'corte'}.get(tipo, tipo), [])[:1]: poe(t, k)
+        evs = montagem.batidas(ro.tics, dur, sons)
+        if evs:
+            fx = os.path.join(pasta, f'_tics_{altura}.wav'); montagem.faixa_batidas(evs, {k: (sfx[k]['arquivo'], sfx[k]['pico_s']) for k in {e[1] for e in evs}}, dur, fx); lista_sfx.append((0.0, fx))
+        esc = [k for k in sons if k.startswith('troca:')]; ts = []
+        if esc:
+            info = {i: montagem.sondar(a) for i, a in enumerate(arqs)}; cam = [t for t, k, _ in evs if 'camera' in k] if 'troca:camera' in esc else []
+            ts = montagem.trocas_principais(montagem.forca_das_trocas(pcs, info, pl.get('_rostos'), fmt == 'horizontal'), dur, cam)
+            for n, t in enumerate(ts): k = sons[esc[n % len(esc)]]; poe(t, k[n // len(esc) % len(k)])
+        print(f'efeitos sonoros: {len(evs)} batidas nos textos, transição em {[round(t, 1) for t in ts]}', flush=True)
     capa = next((x for x in reversed(pl.get('_anexos') or []) if x.get('capa_final') and os.path.exists(x.get('caminho', ''))), None)      # capa final anexada no app
     hdr = montagem.render_base(pcs, arqs, base, altura, crf_i, prog, sfx=lista_sfx or None, capa={'imagem': capa['caminho'], 'dur': CAPA_FINAL_S} if capa else None,
                                rostos=pl.get('_rostos'), formato=fmt)

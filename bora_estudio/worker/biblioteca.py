@@ -9,7 +9,7 @@ do projeto (sfx_whoosh.wav, sfx_pop.wav) e segue no pacote do render, então o A
 Troca de som: pela aba Biblioteca do app (grava em _biblioteca/config.json) ou por BORA_SFX_WHOOSH e BORA_SFX_POP no bora.env
 (pedaço do nome do arquivo no Drive, ex. 'Pop 12'). Vale a escolha do app; sem ela, o env; sem ele, o padrão.
 """
-import json, os, re, subprocess, time
+import json, os, re, subprocess, time, urllib.request
 import numpy as np
 import drive
 
@@ -23,7 +23,18 @@ PICO_DB = {'whoosh': float(os.environ.get('BORA_SFX_WHOOSH_DB', '-18')), 'pop': 
            'tecla': float(os.environ.get('BORA_SFX_TECLA_DB', '-26'))}   # pico, em dBFS (no tic e na tecla, a força do estalo: ver _forca)
 MAX_S = {'whoosh': 1.3, 'pop': 0.6, 'tic': 0.07, 'tecla': 0.07}                                # duração máxima (o resto é cortado, com fade). Tic: só a primeira batida (o clique do mouse faz duas, aperta e solta)
 FADE_S = 0.12
-MODOS = {'tic': ('tic', 'tecla'), 'tic_whoosh': ('tic', 'tecla', 'whoosh')}                      # escolha do app (original_meta.sfx); true, dos vídeos antigos = whoosh e pop
+# Sons da casa (gravados do CapCut pela equipe): ficam no bucket privado previas/_sons, fora do repositório, que é público. {arquivo: nome na Biblioteca}
+CASA = {'camera_1.wav': 'Câmera DSLR.wav', 'camera_2.wav': 'Câmera curta.wav', 'camera_3.wav': 'Câmera Canon 50D.wav', 'clique.wav': 'Clique de botão.wav', 'virada.wav': 'Transição Virada (Remove the opponent).wav',
+        'zoom.wav': 'Transição Zoom.wav', 'vento.wav': 'Transição Vento (Fuwa).wav', 'suspense.wav': 'Transição Suspense (Keen).wav'}
+# O que a etapa Som oferece. Destaque = na palavra principal do título e dos destaques (as de apoio seguem com a tecla); troca = nas trocas de cena principais. Mais de um marcado: reveza.
+DESTAQUES = {'tic': ('tic',), 'camera': ('camera_1', 'camera_2', 'camera_3'), 'clique': ('clique',)}
+TROCAS = {'virada': ('virada',), 'zoom': ('zoom',), 'vento': ('vento',), 'suspense': ('suspense',), 'camera': ('camera_1', 'camera_2', 'camera_3'), 'ar': ('whoosh',)}
+# volume alvo (dB) medido pelo que se ouve no celular, e duração máxima: (dB, corte em Hz, janela em s, máximo em s)
+ALVO = {'destaque': (-25.0, 800, 0.01, 0.30), 'troca': (-23.0, 200, 0.05, 1.3)}
+def quais(modo):
+    """original_meta.sfx -> (sons dos destaques, sons das trocas). Aceita {destaques: [...], trocas: [...]} e os modos antigos 'tic' e 'tic_whoosh'."""
+    if isinstance(modo, dict): return [k for k in modo.get('destaques') or [] if k in DESTAQUES], [k for k in modo.get('trocas') or [] if k in TROCAS]
+    return (['tic'], ['ar']) if modo == 'tic_whoosh' else (['tic'], [])
 
 def _pasta_biblioteca(sub):
     raiz = drive.achar_pasta(PASTA)
@@ -33,8 +44,9 @@ def _pasta_biblioteca(sub):
     return fid
 
 def listar(sub):
-    """Arquivos de Biblioteca/<sub> no Drive."""
-    return drive.listar_arquivos(_pasta_biblioteca(sub))
+    """Arquivos de Biblioteca/<sub> no Drive (na SoundFX, mais os sons da casa)."""
+    itens = drive.listar_arquivos(_pasta_biblioteca(sub))
+    return itens + [{'id': 'casa:' + a, 'nome': n, 'tamanho': 0} for a, n in CASA.items()] if sub == 'SoundFX' else itens
 
 CONFIG = os.path.join(CACHE, 'config.json')
 
@@ -56,6 +68,7 @@ def escolher(tipo, itens):
     dele = (ler_config().get(tipo) or {}).get('id')
     achou = [f for f in itens if f['id'] == dele] if dele else []
     if achou: return achou[0]
+    itens = [f for f in itens if not f['id'].startswith('casa:')]      # som da casa só entra no lugar do tic, da tecla ou do whoosh se você escolher
     dado = [f for f in itens if PADRAO[tipo].lower() in nome(f)]
     if dado: return dado[0]
     alt = sorted([f for f in itens if any(p in nome(f) for p in PALAVRAS[tipo])], key=lambda f: (f['tamanho'], f['nome']))
@@ -67,8 +80,17 @@ def _seguro(nome): return re.sub(r'[^A-Za-z0-9._-]+', '_', nome)
 def _cru(f, sub):
     """Baixa (com cache) o arquivo da biblioteca e devolve o caminho local."""
     pasta = os.path.join(CACHE, sub); os.makedirs(pasta, exist_ok=True)
+    if f['id'].startswith('casa:'): return _da_casa(f['id'][5:], pasta)
     cru = os.path.join(pasta, f"{f['id'][:8]}_{_seguro(f['nome'])}")
     drive.baixar(f['id'], cru)
+    return cru
+
+def _da_casa(arquivo, pasta):
+    if arquivo not in CASA: raise PermissionError('esse som não é da casa')
+    cru = os.path.join(pasta, 'casa_' + arquivo)
+    if not os.path.exists(cru):
+        r = urllib.request.Request(os.environ['SUPABASE_URL'].rstrip('/') + '/storage/v1/object/previas/_sons/' + arquivo, headers={'apikey': os.environ['SUPABASE_SECRET']})
+        dados = urllib.request.urlopen(r, timeout=60).read(); open(cru + '.tmp', 'wb').write(dados); os.replace(cru + '.tmp', cru)
     return cru
 
 def _decodificar(arq):
@@ -76,12 +98,24 @@ def _decodificar(arq):
     x = np.frombuffer(raw, np.float32)
     return x[: len(x) // 2 * 2].reshape(-1, 2).copy()
 
-def _forca(x):
+def _forca(x, corte=800, janela=0.01):
     """Volume do trecho de 10 ms mais forte, só de 800 Hz pra cima (é onde o tic se destaca da voz)."""
-    m = x.mean(axis=1); F = np.fft.rfft(m); F[np.fft.rfftfreq(len(m), 1 / SR) < 800] = 0; w = int(0.01 * SR)
+    m = x.mean(axis=1); m = np.pad(m, (0, max(0, int(janela * SR) - len(m)))); F = np.fft.rfft(m); F[np.fft.rfftfreq(len(m), 1 / SR) < corte] = 0; w = int(janela * SR)
     return float(np.sqrt(np.convolve(np.fft.irfft(F, len(m)) ** 2, np.ones(w) / w).max())) + 1e-9
 
 VOLUMES = {'baixo': -6.0, 'medio': 0.0, 'alto': 5.0}                         # dB em cima do volume padrão (escolha do app, original_meta.sfx_vol)
+def processar_casa(origem, destino, uso, extra_db=0.0):
+    """Som da casa: iguala pelo que se ouve no celular (não pelo pico), alivia o grave que só empurraria o limitador contra a voz, e grava. Devolve o segundo do impacto (no suspense, o fim da subida: ela termina no corte)."""
+    x = _decodificar(origem); alvo, corte, janela, maximo = ALVO[uso]
+    if not len(x): raise RuntimeError('efeito sonoro vazio ou ilegível: ' + os.path.basename(origem))
+    x = x[:int(maximo * SR)]; F = np.fft.rfft(x, axis=0); fr = np.fft.rfftfreq(len(x), 1 / SR); F *= np.clip((fr / 120.0) ** 2, 0.1, 1.0)[:, None]; x = np.fft.irfft(F, len(x), axis=0)
+    x = x * min(10 ** ((alvo + extra_db) / 20) / _forca(x, corte, janela), 10 ** (-6 / 20) / max(1e-6, float(np.abs(x).max())))
+    n = len(x); fo, fi = min(int(0.03 * SR), n // 3), min(int(0.003 * SR), n // 3); x[n - fo:] *= np.linspace(1, 0, fo)[:, None]; x[:fi] *= np.linspace(0, 1, fi)[:, None]
+    m = x.mean(axis=1); G = np.fft.rfft(m); G[np.fft.rfftfreq(n, 1 / SR) < corte] = 0; suave = np.convolve(np.abs(np.fft.irfft(G, n)), np.ones(480) / 480, mode='same')
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', '-', '-c:a', 'pcm_s24le', destino], input=x.astype(np.float32).tobytes(), capture_output=True)
+    if r.returncode: raise RuntimeError('não consegui gravar o efeito sonoro: ' + r.stderr.decode()[-120:])
+    return round(float(np.argmax(suave)) / SR, 3)
+
 def processar(origem, destino, tipo, extra_db=0.0):
     """Apara o silêncio do começo, limita a duração (fade no fim), leva o pico a PICO_DB e grava WAV 24 bits estéreo.
     Devolve o segundo (dentro do arquivo gravado) em que o som tem o impacto: é nele que o corte ou destaque acontece."""
@@ -108,17 +142,31 @@ def processar(origem, destino, tipo, extra_db=0.0):
     return round(pico_s, 3)
 
 def preparar_sfx(pasta_projeto, modo=True, volume=None):
-    """Baixa (com cache) e prepara os sons do modo escolhido (MODOS); grava na pasta do projeto. Devolve {tipo: {arquivo, pico_s, origem}}."""
-    itens = listar('SoundFX')
-    saida = {}
-    for tipo in MODOS.get(modo, ('whoosh', 'pop')):
+    """Baixa (com cache) e prepara os sons escolhidos; grava na pasta do projeto. Devolve {nome: {arquivo, pico_s, origem, uso}}, uso = 'apoio' (tecla), 'destaque:<escolha>',
+    'troca:<escolha>' ou, no modo antigo (true), 'corte' e 'pop'. Um som que falha não derruba os outros; se nenhum der certo, levanta o erro."""
+    dest, troca = quais(modo) if modo is not True else ([], []); extra = VOLUMES.get(volume, 0.0); saida, erro = {}, None
+    for uso, escolhas, tabela in (('destaque', dest, DESTAQUES), ('troca', troca, TROCAS)):
+        for k in escolhas:
+            for som in tabela[k]:
+                if som + '.wav' not in CASA: continue        # tic e whoosh vêm do Drive, logo abaixo
+                try:
+                    nome = f'{uso}_{som}'; arq = os.path.join(pasta_projeto, f'sfx_{nome}.wav'); os.makedirs(os.path.join(CACHE, 'sfx'), exist_ok=True)
+                    saida[nome] = {'arquivo': os.path.basename(arq), 'pico_s': processar_casa(_da_casa(som + '.wav', os.path.join(CACHE, 'sfx')), arq, uso, extra), 'origem': CASA[som + '.wav'], 'uso': f'{uso}:{k}'}
+                except Exception as e: erro = e; print('efeito', som, 'fora:', str(e)[:120], flush=True)
+    tipos = {'whoosh': 'corte', 'pop': 'pop'} if modo is True else {**({'tic': 'destaque:tic'} if 'tic' in dest else {}), **({'tecla': 'apoio'} if dest else {}), **({'whoosh': 'troca:ar'} if 'ar' in troca else {})}
+    try: itens = listar('SoundFX') if tipos else []
+    except Exception as e:
+        if not saida: raise
+        print('Drive fora, sigo com os sons da casa:', str(e)[:120], flush=True); tipos = {}
+    for tipo, uso in tipos.items():
         try: f = escolher(tipo, itens)
-        except RuntimeError:
-            if tipo == 'tecla': continue                    # sem som de tecla na pasta: o tic faz as duas vezes
-            raise
+        except RuntimeError as e:
+            if tipo != 'tecla': erro = e                     # sem som de tecla na pasta: o tic faz as duas vezes
+            continue
         cru = _cru(f, 'sfx')
-        dest = os.path.join(pasta_projeto, f'sfx_{tipo}.wav')
-        saida[tipo] = {'arquivo': os.path.basename(dest), 'pico_s': processar(cru, dest, tipo, VOLUMES.get(volume, 0.0)), 'origem': f['nome']}
+        arq = os.path.join(pasta_projeto, f'sfx_{tipo}.wav')
+        saida[tipo] = {'arquivo': os.path.basename(arq), 'pico_s': processar(cru, arq, tipo, extra), 'origem': f['nome'], 'uso': uso}
+    if erro and not saida: raise erro
     return saida
 
 def listar_fontes():

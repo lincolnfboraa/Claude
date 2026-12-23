@@ -114,6 +114,40 @@ for mod in ('premium', 'caixa', 'impacto', *textos.TITULOS_COMPOSTOS):
     ro = textos.Roteiro(tk, 6.0, '#FFFFFF', '#8FB0D8'); ro.titulo({'rotulo': 'SAÚDE NA PRAIA', 'tema': 'Inchaço', 'pergunta': 'A culpa é da água de coco?'}, 3.0, mod, t0=2.0)
     ts = montagem.escolher_tics(ro.tics, 6.0); ok(f'título {mod}: tics a partir da entrada dele', ts and all(2.0 <= t_ < 3.5 for t_, _ in ts) and any(f_ for _, f_ in ts), str(ts))
 ro = textos.Roteiro(tk, 6.0, '#FFFFFF', '#8FB0D8'); ro.gravar(os.path.join(T, 'so_legenda')); ok('legenda corrida não faz tic', not ro.tics)
+# 6b) sons da casa: escolha do app {destaques, trocas}
+ok('escolha do app: aceita o formato novo e os dois antigos', biblioteca.quais({'destaques': ['camera', 'xx'], 'trocas': ['virada', 'ar']}) == (['camera'], ['virada', 'ar']) and biblioteca.quais('tic') == (['tic'], [])
+   and biblioteca.quais('tic_whoosh') == (['tic'], ['ar']))
+import wave as _w; os.makedirs(os.path.join(biblioteca.CACHE, 'sfx'), exist_ok=True); g_ = np.random.default_rng(5)
+def grava(nome, x_):
+    with _w.open(os.path.join(biblioteca.CACHE, 'sfx', 'casa_' + nome), 'wb') as o_: o_.setnchannels(2); o_.setsampwidth(2); o_.setframerate(48000); o_.writeframes((np.clip(np.stack([x_, x_], 1), -1, 1) * 32767).astype('<i2').tobytes())
+tq = np.arange(48000) / 48000
+for a_ in biblioteca.CASA: grava(a_, (g_.normal(0, .3, 48000) * np.exp(-((tq - (0.9 if a_ == 'suspense.wav' else 0.1)) / 0.05) ** 2) + (0.5 * np.sin(2 * np.pi * 50 * tq) if a_ == 'zoom.wav' else 0))[:48000 if a_ in ('suspense.wav', 'zoom.wav') else 14400])
+r5 = biblioteca.preparar_sfx(proj, {'destaques': ['tic', 'camera'], 'trocas': ['virada', 'suspense', 'zoom']})
+ok('prepara os marcados: tic, tecla, 3 câmeras e as transições, cada um com o seu uso', sorted(e['uso'] for e in r5.values()) == sorted(['destaque:tic', 'apoio'] + ['destaque:camera'] * 3 + ['troca:virada', 'troca:suspense', 'troca:zoom'])
+   and all(os.path.exists(os.path.join(proj, e['arquivo'])) for e in r5.values()), str(sorted(r5)))
+f_ = {k: 20 * np.log10(biblioteca._forca(biblioteca._decodificar(os.path.join(proj, e['arquivo'])), 200, .05)) for k, e in r5.items() if k.startswith('troca')}
+ok('transições saem com a mesma força percebida, mesmo a grave', max(f_.values()) - min(f_.values()) < 1.0, str({k: round(float(v), 1) for k, v in f_.items()}))
+ok('no suspense o impacto é o fim da subida (o corte cai nele)', abs(r5['troca_suspense']['pico_s'] - 0.9) < 0.06 and r5['troca_virada']['pico_s'] < 0.2, str(r5['troca_suspense']['pico_s']))
+def cai(p_): raise RuntimeError('Drive fora')
+_l2 = drive.listar_arquivos; drive.listar_arquivos = cai; r6 = biblioteca.preparar_sfx(proj, {'destaques': ['tic', 'camera'], 'trocas': ['virada']}); drive.listar_arquivos = _l2
+ok('Drive fora do ar: os sons da casa continuam', sorted(r6) == ['destaque_camera_1', 'destaque_camera_2', 'destaque_camera_3', 'troca_virada'], str(sorted(r6)))
+tcs = [(1.0, False), (1.3, True), (1.6, False), (5.0, False), (5.4, True), (9.0, True), (9.3, True), (9.6, True), (14.0, True)]
+S_ = {'destaque:tic': ['tic'], 'destaque:camera': ['c1', 'c2', 'c3'], 'apoio': ['tecla']}; bt = montagem.batidas(tcs, 20.0, S_)
+ok('reveza por destaque: tic num, câmera no outro, e a câmera varia', [(t_, k_) for t_, k_, _ in bt] == [(1.0, 'tecla'), (1.3, 'tic'), (1.6, 'tecla'), (5.0, 'tecla'), (5.4, 'c1'), (9.0, 'tic'), (9.3, 'tic'), (9.6, 'tic'), (14.0, 'c2')], str(bt))
+b2 = montagem.batidas(tcs, 20.0, {'destaque:camera': ['c1'], 'apoio': ['tecla']})
+ok('câmera bate uma vez só por destaque (na última, quando todas são principais)', [t_ for t_, k_, _ in b2 if k_ == 'c1'] == [1.3, 5.4, 9.6, 14.0] and montagem.batidas(tcs, 20.0, {'troca:virada': ['v']}) == [])
+fr = [(10.0, 0.3), (14.0, 1.2), (17.0, 1.0), (30.0, 2.5), (45.0, 0.7), (59.8, 3.0)]
+ok('transição só nas trocas fortes, com 6 s entre elas e longe do fim', montagem.trocas_principais(fr, 60.0) == [14.0, 30.0, 45.0], str(montagem.trocas_principais(fr, 60.0)))
+ok('no máximo uma a cada 15 s, ficando com as mais fortes', montagem.trocas_principais([(k_ * 7.0 + 1, 1 + k_ / 10) for k_ in range(8)], 60.0) == [29.0, 36.0, 43.0, 50.0])
+ok('vídeo só com trocas leves: uma transição, na maior; sem troca visível, nenhuma', montagem.trocas_principais([(5.0, 0.25), (20.0, 0.4)], 30.0) == [20.0] and montagem.trocas_principais([(5.0, 0.05)], 30.0) == [])
+ok('não cola num som igual que já está tocando', montagem.trocas_principais([(5.0, 1.0)], 30.0, [5.2]) == [])
+inf = {0: (2160, 3840), 1: (2160, 3840)}; par = [[q_ + .5, [[0.4, 0.3, 0.2, 0.12]]] for q_ in range(30)]; anda = [[q_ + .5, [[0.4, 0.3, 0.2, 0.12]] if q_ < 10 else [[0.1, 0.3, 0.3, 0.2]]] for q_ in range(30)]
+fo = lambda p_, r_: [f__ for _, f__ in montagem.forca_das_trocas(p_, inf, r_)]
+ok('força: corte de pausa quase zero, zoom leve pouco, rosto que muda de lugar e tamanho muito, outro take sempre', fo([(0, 0, 90, 'medio'), (0, 100, 200, 'medio')], {'0': par})[0] < 0.1 < fo([(0, 0, 90, 'aberto'), (0, 100, 200, 'fechado')], {'0': par})[0] < 1.0
+   and fo([(0, 0, 200, 'total'), (0, 400, 600, 'fechado')], {'0': anda})[0] > 0.6 and fo([(0, 0, 90, 'medio'), (1, 0, 90, 'medio')], {})[0] >= 2.0,
+   str([fo([(0, 0, 90, 'medio'), (0, 100, 200, 'medio')], {'0': par}), fo([(0, 0, 90, 'aberto'), (0, 100, 200, 'fechado')], {'0': par}), fo([(0, 0, 200, 'total'), (0, 400, 600, 'fechado')], {'0': anda})]))
+ro = textos.Roteiro(tk, 6.0, '#FFFFFF', '#FFFFFF'); ro.destaque({'estilo': 'cascata', 'palavra_inicio': 0, 'palavra_fim': 4, 'linhas': lin(('cuide do', 'pequena'), ('coração', 'grande'), ('todo dia', 'pequena'))})
+ok('destaque da mesma cor da legenda: só a principal conta como principal', [f__ for _, f__ in montagem.escolher_tics(ro.tics, 6.0)].count(True) == 1, str(ro.tics))
 # 7) render inteiro pelo motor: com tic a imagem é a mesma e o som ganha as batidas no lugar certo
 import motor
 P2 = os.path.join(T, 'm'); os.makedirs(P2); [shutil.copy(z_, P2) for z_ in (tic, tec)]; orig = os.path.join(P2, 'original_01.mp4')
@@ -129,4 +163,13 @@ a, b = sai['sem'], sai['com']; n = min(len(a), len(b)); alta = lambda v: np.abs(
 grupos = [bat[0]] + [q for p_, q in zip(bat, bat[1:]) if q - p_ > 0.05] if len(bat) else []
 ok('o áudio final ganhou as batidas, uma por palavra', 3 <= len(grupos) <= 10, str([round(float(q), 2) for q in grupos]))
 ok('mesma duração com e sem tic', abs(len(a) - len(b)) < 2400)
+# 8) dois takes pelo motor inteiro: a transição cai no corte, com o impacto nele, e os destaques levam a câmera
+o2 = os.path.join(P2, 'original_02.mp4'); shutil.copy(orig, o2); [shutil.copy(os.path.join(proj, e['arquivo']), P2) for e in r5.values()]
+pal2 = [[{'w': w_, 's': 1 + 0.4 * i_, 'e': 1.3 + 0.4 * i_} for i_, w_ in enumerate(fala)] for _ in (0, 1)]
+pl2 = {'segmentos': [{'palavra_inicio': 0, 'palavra_fim': 4, 'quadro': 'medio'}, {'palavra_inicio': 5, 'palavra_fim': 9, 'quadro': 'medio'}], 'usar_titulo': False, 'destaques': [pl['destaques'][0]]}
+pcs3 = []; _rb = montagem.render_base
+def espia(pcs, *a_, **k_): pcs3.append((pcs, k_.get('sfx'))); return _rb(pcs, *a_, **k_)
+montagem.render_base = espia; motor._renderizar('m', pl2, [orig, o2], pal2, 854, {'leg': '#FFFFFF', 'dest': '#8FB0D8'}, os.path.join(P2, 't_dois'), pasta=P2, sfx={k: r5[k] for k in ('destaque_camera_1', 'destaque_camera_2', 'destaque_camera_3', 'tecla', 'troca_virada')}); montagem.render_base = _rb
+pc, lf = pcs3[0]; tc = next(sum((q_[2] - q_[1]) for q_ in pc[:i_]) / montagem.FPS for i_ in range(1, len(pc)) if pc[i_][0] != pc[i_ - 1][0]); vi = [t_ for t_, a_ in lf if 'virada' in a_]
+ok('dois takes: uma transição só, com o impacto em cima do corte', len(vi) == 1 and abs(vi[0] + r5['troca_virada']['pico_s'] - tc) < 0.05 and any('_tics_' in a_ for _, a_ in lf), f'{vi} corte {tc:.2f}')
 print(f'\n{sum(R)} de {len(R)} testes passaram'); sys.exit(0 if all(R) else 1)

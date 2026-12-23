@@ -27,8 +27,8 @@ def req(path, corpo=None, auth='Bearer ok'):
     try: x = urllib.request.urlopen(r, timeout=20); return x.status, x.headers.get('Content-Type'), x.read()
     except urllib.error.HTTPError as e: return e.code, e.headers.get('Content-Type'), e.read()
 c, t, b = req('/biblioteca/lista'); j = json.loads(b)
-ok('lista: sons, famílias de fonte (variável marcada) e escolhidos padrão', c == 200 and len(j['sons']) == 4 and [(f['familia'], f['arquivos'], f['variavel']) for f in j['fontes']] == [('ChamberiText', 2, False), ('Roboto', 1, True)]
-   and j['escolhidos'] == {'whoosh': 's2xxxxxxx', 'pop': 's0xxxxxxx'}, str(j['escolhidos']))
+ok('lista: sons, famílias de fonte (variável marcada) e escolhidos padrão', c == 200 and len([x for x in j['sons'] if not x['id'].startswith('casa:')]) == 4 and len(j['sons']) == 12 and not str(j['escolhidos'].get('tic')).startswith('casa:') and [(f['familia'], f['arquivos'], f['variavel']) for f in j['fontes']] == [('ChamberiText', 2, False), ('Roboto', 1, True)]
+   and j['escolhidos'] == {'whoosh': 's2xxxxxxx', 'pop': 's0xxxxxxx', 'tic': None, 'tecla': None}, str(j['escolhidos']))
 ok('prévia da fonte usa a Regular da família', j['fontes'][0]['exemplo'] == 'ChamberiText-Regular.otf')
 ok('sem login: 401 em todas', all(req(p, auth='x')[0] == 401 for p in ('/biblioteca/lista', '/biblioteca/som?id=s1xxxxxxx', '/biblioteca/fonte?id=f1')) and req('/biblioteca/escolher', {'tipo': 'pop', 'id': 's1xxxxxxx'}, auth='x')[0] == 401)
 c, t, b = req('/biblioteca/som?id=s1xxxxxxx'); ok('som: áudio entregue com o tipo certo', c == 200 and t == 'audio/wav' and len(b) > 1000, f'{t} {len(b)} bytes')

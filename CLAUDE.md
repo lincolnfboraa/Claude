@@ -83,12 +83,12 @@ Siga sempre o padrão aprovado em `fabiola_reels_energeticos/PADRAO_PRODUCAO.md`
 - **Acer (render externo) se atualiza sozinho:** ele roda o MESMO código do editor (VPS), baixa o pacote em /worker/codigo (1,8 MB), confere hash, caminhos e sintaxe e só então troca a pasta;
   qualquer falha mantém o código antigo. Só o editor (VPS) é atualizado pelo cron do GitHub; o Acer acompanha em até 5 min (ou na hora, ao ser recusado).
   Só biblioteca do sistema nova pede reinstalar pelo zip: sobe BORA_IMAGEM no Dockerfile e IMAGEM_MIN no servidor.py. BORA_AUTOATUALIZAR=0 desliga.
-- **Efeitos sonoros (por projeto, `original_meta.sfx`; vídeo novo já vem com `'tic'` marcado no app):** `'tic'` = som em cada palavra que ENTRA no título e nos destaques: tecla nas de apoio e tic seco
-  na principal, mescla aprovada pelo editor (`Roteiro.tics`; a legenda corrida
-  não tem som), `'tic_whoosh'` = tic e whoosh nas trocas de história, `true` = modo antigo (whoosh e pop). Faixa separada, somada DEPOIS do ganho da voz, que continua sem EQ nem compressor.
-  Do clique só entra a primeira batida (o mouse faz duas), o volume é igualado pelo que se ouve (`biblioteca._forca`, não pelo pico), sem tecla na pasta o tic faz as duas (4 dB mais fraco no apoio) e tics a menos de
-  90 ms viram um. O título é montado ANTES do render_base por causa disso. Sons do Drive (Bora Claude/Biblioteca/SoundFX); troca na aba Biblioteca ou por BORA_SFX_TIC, BORA_SFX_TECLA, BORA_SFX_WHOOSH e BORA_SFX_POP.
-  Trocar o som no Ajuste não chama a IA (`so_formato`).
+- **Efeitos sonoros (por projeto, `original_meta.sfx = {destaques: [...], trocas: [...]}`; vídeo novo nasce com tic, câmera e virada; vazio = só a voz):** catálogo em `biblioteca.DESTAQUES` e `biblioteca.TROCAS` (no app, `SDEST` e `STROCA`).
+  *Destaques* (`montagem.batidas`): tocam no título e nos destaques, nunca na legenda corrida. Reveza um som por destaque: `tic` marca cada palavra principal; `camera` (3 variações) e `clique` batem uma vez só, na principal; as de apoio ficam
+  com a tecla. A principal vem do papel da linha, não da cor. *Trocas* (`montagem.forca_das_trocas` + `trocas_principais`): só os cortes em que o rosto muda bastante de lugar ou tamanho, ou outro take; 6 s entre elas e no máximo uma a cada 15 s.
+  O impacto do som cai em cima do corte (no `suspense`, o fim da subida). Formatos antigos ainda valem: `'tic'`, `'tic_whoosh'` e `true` (whoosh e pop).
+  Faixa separada, somada DEPOIS do ganho da voz, que continua sem EQ nem compressor. Volume igualado pelo que se ouve no celular (`_forca`), não pelo pico. O título é montado ANTES do render_base por causa disso.
+  Tic, tecla e whoosh vêm do Drive (Bora Claude/Biblioteca/SoundFX; troca na aba Biblioteca ou por BORA_SFX_*). Trocar o som não chama a IA (`so_formato`). Os **sons da casa** (`biblioteca.CASA`, gravados do CapCut) ficam no bucket privado `previas/_sons/`: NUNCA no repositório, que é público.
 - **Revisão por etapas (app, pedido do editor em 23/12/2026):** versão pra revisar abre um PAINEL (`painel`) com Corte, Legenda, Som e Final; cada etapa é uma tela (`telaEtapa`) com o vídeo em cima e "Aprovar". Tudo que muda fica num rascunho
   no aparelho (`RASC`, localStorage) e vira UMA versão no fim (`gerarVersao`). Legenda junta tudo que é texto: Estilo (galeria com miniatura real em `app/estilos`, um ou VÁRIOS ao mesmo tempo, ou "Só legenda"), Título, Frases e Cores.
   Sem IA (`so_formato` + `pedido_telas {para, textos, titulo, cores}`, `grafia`, `sfx`, `sfx_vol`, `formato`, capa final); só o pedido nas falas (etapa Corte) usa a IA, e aí `motor.aplicar_pedido` põe os textos por cima do plano dela.
