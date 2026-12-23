@@ -511,7 +511,7 @@ const V={
  video(id){const v=vid(id),c=cli(v.cli),a=vatual(v),m=v.media||{};if(v.st==='wait'||pre(id))return painel(id);const semFinal=v.st==='ok'&&!a.final&&!m.final_pronto;
   return `<header class="top">${voltar(c.nome.split(' ')[0])}<span class="tt">${esc(v.tema)}</span><button class="icb" data-versoes="${id}" aria-label="Versões">${SV(I.historico)}</button></header>
   <h1 class="titulo">${v.st==='run'?'Em produção':'Projeto aprovado'}</h1>
-  <p class="apoio">${v.st==='run'?'O editor está trabalhando nesta versão.':a.final||m.final_pronto?'Final pronto pra baixar.':'O 4K está sendo gerado a partir dos originais.'}</p>
+  <p class="apoio">${v.st==='run'?(m.aprovar_direto===a.n?'Aplicando as mudanças. Depois segue sozinho pro 4K.':'O editor está trabalhando nesta versão.'):a.final||m.final_pronto?'Final pronto pra baixar.':'O 4K está sendo gerado a partir dos originais.'}</p>
   <div class="player" id="vid">${capa(v)}${a.previa?`<button class="play" data-play="${v.id}" aria-label="Reproduzir">${SV(I.play)}</button>`:''}
    <div class="leg"><b>${esc(v.tema)} · v${a.n||1}</b><span>${esc(v.dur)}</span></div></div>
   ${m.aviso?`<div class="aviso"><b>Atenção</b>${esc(m.aviso)}</div>`:''}
@@ -850,6 +850,7 @@ function painel(id){if(pre(id))return painelPre(id);const v=vid(id),c=cli(v.cli)
  return `${topoRev(id,c.nome.split(' ')[0])}
  <div class="heroet"><button class="hv" data-vdtela="${id}" data-toca="1" aria-label="Assistir à prévia">${f?`<img src="${f}" alt="">`:''}<span>${SV(I.play)}${esc(v.dur)}</span></button>
   <div class="htx"><h1 class="titulo">${falta.length===1?'Falta só conferir e gerar':`Falta ver ${falta.length} etapas`}</h1><p class="apoio">${mu.length?`${mu.length} ${mu.length>1?'mudanças guardadas':'mudança guardada'}. Tudo entra numa versão só.`:'Abra na ordem que quiser. O que já está bom é só aprovar.'}</p></div></div>
+ ${(m.parou_4k||{}).versao===a.n?`<div class="aviso"><b>Parei antes do 4K</b>A checagem da v${a.n} acusou: ${esc((m.parou_4k.motivos||[]).join(', '))}. Dá uma olhada e aprove se estiver bom.</div>`:''}
  ${m.aviso?`<div class="aviso"><b>Atenção</b>${esc(m.aviso)}</div>`:''}
  <div class="lst ets">${ETAPAS.map(([k,n],i)=>{const mud=mu.some(x=>x.e===k),ok=r.ok[k];return `<button class="ln" data-ete="${k}"><i class="nu ${ok?'ok':''}">${ok?'✓':i+1}</i><span class="tx"><b>${n}</b><small>${esc(resumoEt(id,k))}</small></span><span class="tg ${ok?'ok':''} ${mud?'mu':''}">${mud?'Mudou':ok?'Aprovado':k==='final'?'Gerar':'Ver'}</span></button>`}).join('')}</div>
  ${prox[0]!=='final'?`<button class="lk" data-ete="final">${mu.length?`Pronto? Gerar a v${a.n+1} agora`:'Está tudo certo? Ir direto pro 4K'}</button>`:''}
@@ -859,7 +860,7 @@ function painel(id){if(pre(id))return painelPre(id);const v=vid(id),c=cli(v.cli)
  <div class="rodape"><button class="pill pri full" data-ete="${prox[0]}">${prox[0]==='final'?(mu.length?`Conferir e gerar a v${a.n+1}`:'Conferir e gerar o 4K'):Object.keys(r.ok).length?'Continuar: '+prox[1]:'Começar: '+prox[1]}${SV(I.seta)}</button></div>`}
 function telaEtapa(id,k){const v=vid(id);const P=v&&pre(id),EP=v?etapasDe(id):ETAPAS;if(P&&k==='corte')k='roteiro';if(!v||(v.st!=='wait'&&!P))return `<header class="top">${voltar()}<span></span></header><p class="vazio">Esta versão já saiu da revisão.</p>`;
  const r=ras(id),mu=mudancas(id),i=EP.findIndex(x=>x[0]===k),n=vatual(v).n;
- const pe=k!=='final'?`<button class="pill pri" data-etok="${k}">Aprovar ${EP[i][1].toLowerCase()}</button>`:P?(r.ok.roteiro?`<button class="pill pri" data-gerarv1="${id}">Gerar a v1${SV(I.seta)}</button>`:`<button class="pill pri" data-ete="roteiro">Falta o roteiro${SV(I.seta)}</button>`):mu.length?`<button class="pill pri" data-gerar="${id}">Gerar a v${n+1}${SV(I.seta)}</button>`:`<button class="pill pri" data-aprova4k="${id}">Aprovar e gerar 4K${SV(I.seta)}</button>`;
+ const pe=k!=='final'?`<button class="pill pri" data-etok="${k}">Aprovar ${EP[i][1].toLowerCase()}</button>`:P?(r.ok.roteiro?`<button class="pill pri" data-gerarv1="${id}">Gerar a v1${SV(I.seta)}</button>`:`<button class="pill pri" data-ete="roteiro">Falta o roteiro${SV(I.seta)}</button>`):mu.length?`<button class="pill pri" data-gerar="${id}">${vaiDireto(id)?'Gerar o 4K':`Gerar a v${n+1}`}${SV(I.seta)}</button>`:`<button class="pill pri" data-aprova4k="${id}">Aprovar e gerar 4K${SV(I.seta)}</button>`;
  return `${topoRev(id,'Etapas')}<div class="pss">${EP.map(([e,nm])=>`<button class="${e===k?'on':r.ok[e]?'ok':''}" data-ete="${e}">${r.ok[e]&&e!==k?'✓ ':''}${nm}</button>`).join('')}</div>
  ${P?'':quadroVd(id,k==='trans'?'cola rosto':k==='legenda'&&S.abaLeg==='frases'?'cola':'')}
  ${{roteiro:etRoteiro,corte:etCorte,legenda:etLegenda,som:etSom,trans:etTrans,final:P?etFinalPre:etFinal}[k](id)}
@@ -977,12 +978,17 @@ async function ouvirSom(id,so){const ctx=acOn();
 function blocoCapaFinal(id,m){const temCapa=(m.anexos||[]).some(x=>x.capa_final);return `<h3 class="rot">Capa final (CRM e RQE)</h3><div class="anx">${S.capaF[id]?`<span class="anxi">${SV(I.clipe)}<b>${esc(S.capaF[id].name)}</b><button data-rmcapa="${id}" aria-label="Remover">✕</button></span>`:temCapa?`<span class="anxi">${SV(I.ok)}<b>Já tem uma neste projeto</b></span>`:''}
   <label class="pill sm" style="cursor:pointer">${SV(I.clipe)}${temCapa||S.capaF[id]?'Trocar':'Anexar'}<input type="file" id="capaf" data-proj="${id}" accept="image/*" hidden></label></div>`}
 function etFinal(id){const v=vid(id),m=v.media||{},mu=mudancas(id),ia=mu.some(x=>x.ia),n=vatual(v).n,fmt=val(id,'fmt');
- return `${cab(mu.length?`Conferir e gerar a v${n+1}`:'Conferir e gerar o 4K',mu.length?(ia?'Tudo entra numa versão só. O pedido nas falas usa a IA.':'Tudo entra numa versão só, sem gastar IA.'):'Nada pra mudar. O 4K sai dos originais, igual à prévia.')}
+ return `${cab(mu.length&&!vaiDireto(id)?`Conferir e gerar a v${n+1}`:'Conferir e gerar o 4K',mu.length?(ia?'Tudo entra numa versão só. O pedido nas falas usa a IA.':'Tudo entra numa versão só, sem gastar IA.'):'Nada pra mudar. O 4K sai dos originais, igual à prévia.')}
  <div class="lst">${ETAPAS.slice(0,-1).map(([k,nm],i)=>`<button class="ln" data-ete="${k}"><i class="nu ${ras(id).ok[k]?'ok':''}">${ras(id).ok[k]?'✓':i+1}</i><span class="tx"><b>${nm}</b><small style="white-space:normal">${esc(mu.some(x=>x.e===k)?resumoEt(id,k):'Sem mudança')}</small></span><span class="lkk">Mudar</span></button>`).join('')}</div>
  ${mu.length?`<h3 class="rot">O que vai mudar</h3><div class="lst">${mu.map(x=>`<div class="ln"><span class="tx"><b style="font-size:14px;white-space:normal">${esc(x.t)}</b>${x.ia?'<small>Usa a IA</small>':''}</span><button class="bpick" data-etdes="${x.d}">Desfazer</button></div>`).join('')}</div>`:''}
+ ${blocoDireto(id)}
  <h3 class="rot">Formato</h3><div class="chips">${FMTS.map(([k,nm])=>fic('fmt',k,nm,fmt===k)).join('')}</div>
  ${blocoCapaFinal(id,m)}
  ${mu.length?'':blocoQ4k()}`}
+/* 'Direto pro 4K': gera a versão com as mudanças e o servidor aprova sozinho se a checagem passar. Fala nova (IA) ou outro formato precisam ser vistos antes */
+const podeDireto=id=>{const mu=mudancas(id);return mu.length>0&&!mu.some(x=>x.ia)&&!('fmt' in ras(id).m)},vaiDireto=id=>!!ras(id).dir&&podeDireto(id);
+function blocoDireto(id){if(!podeDireto(id))return '';const n=vatual(vid(id)).n+1,d=vaiDireto(id);
+ return `<h3 class="rot">Depois de aplicar</h3><div class="lst">${[[0,`Ver a v${n} antes`,'Você assiste e aprova o 4K depois'],[1,'Direto pro 4K','Aprova sozinho e já sai em 4K. Se a checagem achar algum problema, para e te avisa']].map(([k,t,x])=>`<button class="ln" data-etdir="${k}" aria-pressed="${d===!!k}"><span class="tx"><b>${t}</b><small style="white-space:normal">${x}</small></span><span class="rd${d===!!k?' on':''}"></span></button>`).join('')}</div>${d?blocoQ4k():''}`}
 /* gera a versão com tudo que mudou: sem IA quando dá (so_formato); com pedido nas falas, passa pela IA e os textos entram por cima do plano dela (pedido_telas) */
 async function enviarAnexos(id){const v=vid(id),capa=S.capaF[id],fs=[...(S.anexos[id]||[]),...(capa?[capa]:[])].filter(f=>!f.enviado);if(!fs.length)return;
  toast('Enviando '+fs.length+(fs.length>1?' anexos…':' anexo…'));for(let i=0;i<fs.length;i++)await enviarOriginal(v.id,fs[i],i+1,()=>{},'anexo');
@@ -1006,14 +1012,14 @@ function montarPedido(m,id){const v=vid(id),a=vatual(v),P=pre(id),r=ras(id),M=r.
 async function gerarVersao(id){const v=vid(id),a=vatual(v),M=ras(id).m,A=agora(id);
  const temCapa=!!S.capaF[id],temAnx=(S.anexos[id]||[]).length;await enviarAnexos(id);if(temAnx)S.anexos[id]=[{name:'enviado',type:'',enviado:1}];if(temCapa)S.capaF[id]={name:'nova',enviado:1};      // se algo falhar depois daqui, tentar de novo não sobe o arquivo outra vez
   const {data,error}=await sb.from('projetos').select('original_meta').eq('id',id).single();if(error)throw error;
- const {m,ia,n,t}=montarPedido(data.original_meta||{},id);
+ const direto=vaiDireto(id),{m,ia,n,t}=montarPedido(data.original_meta||{},id);delete m.parou_4k;if(direto){m.aprovar_direto=n;m.qualidade_4k=S.q4k}else delete m.aprovar_direto;
  const cor=['leg','dest','caixa'].some(k=>k in M)?{cores_texto:{leg:val(id,'leg'),dest:val(id,'dest'),caixa:val(id,'caixa')}}:{};
  await q(sb.from('projetos').update({original_meta:m,...cor}).eq('id',id));delete S.capaF[id];delete S.anexos[id];
  if(ia){const ped=(ras(id).txt||'').trim()||((S.restaurar[id]||[]).length?'Restaurar as falas marcadas, mantendo o resto.':Object.keys(S.corrRot[id]||{}).length?'Corrigir as partes marcadas do roteiro, mantendo o resto.':(S.sel[id]||[]).length?'Ajustar os trechos marcados, mantendo o resto.':'Encaixar o que foi anexado ou partir da versão escolhida, mantendo o resto.');
   const cena='cena' in M?`\nMostrar ${M.cena} s de cena antes da primeira fala.`:'',fora=t?`\n[O editor também mudou no app, e o motor aplica sozinho: ${t}]`:'';delete RASC[id];guardaR();S.stack=S.stack.filter(x=>!x.v.startsWith('etapa'));return pedirAjuste(id,ped+cena+fora)}
  await q(sb.from('versoes').update({feedback:t+', mantendo a mesma edição.',status:'ajuste',sugerir_dna:false}).eq('id',a.id));
  await q(sb.from('versoes').insert({projeto_id:id,numero:n,status:'editando',resumo:t}));
- await q(sb.from('projetos').update({status:'editando'}).eq('id',id));delete RASC[id];guardaR();S.stack=S.stack.filter(x=>!x.v.startsWith('etapa'));await recarregar();toast('A v'+n+' entrou na fila')}
+ await q(sb.from('projetos').update({status:'editando'}).eq('id',id));delete RASC[id];guardaR();S.stack=S.stack.filter(x=>!x.v.startsWith('etapa'));await recarregar();toast(direto?'Aplicando as mudanças. O 4K sai em seguida':'A v'+n+' entrou na fila')}
 /* aprova o roteiro e manda as escolhas juntas: o plano e a v1 já nascem com elas */
 async function gerarV1(id){const v=vid(id),E=aprLista(id,v.media||{}),M=ras(id).m,temCapa=!!S.capaF[id];await enviarAnexos(id);if(temCapa)S.capaF[id]={name:'nova',enviado:1};
  const {data,error}=await sb.from('projetos').select('original_meta').eq('id',id).single();if(error)throw error;const {m}=montarPedido({...(data.original_meta||{})},id);
@@ -1052,6 +1058,7 @@ function tocaTrecho(a,b){const el=VD.el;if(!el)return;el.currentTime=Math.max(0,
 function abreEtapa(id,k){S.frE=null;S.em=null;if(RP.x)rpFecha();if(S.apr&&S.apr[id])Object.assign(S.apr[id],{edit:null,txt:null,hist:[]});const t=S.stack[S.stack.length-1];if(t.v.startsWith('etapa')){t.v=`etapa:${id}:${k}`;render()}else{S.stack.push({v:`etapa:${id}:${k}`});render('push')}}
 function cliqueEtapas(d,b){const id=etId();if(!d.rt&&etK()==='roteiro'){const m=salvaTextos(id);if(m)toast(m)}
  if(d.ete){abreEtapa(id,d.ete);return 1}
+ if('etdir' in d){ras(id).dir=d.etdir==='1';guardaR();reRender();return 1}
  if('etvolta' in d){const L=etapasDe(id),i=L.findIndex(x=>x[0]===etK());if(i>0)abreEtapa(id,L[i-1][0]);else{S.stack.pop();render('pop')}return 1}
  if(d.etok){const r=ras(id),L=etapasDe(id);if($('#frtxt'))salvaFrase(id,S.frE,$('#frtxt').value);r.ok[d.etok]=true;guardaR();abreEtapa(id,(L.find(([k])=>!r.ok[k])||L[L.length-1])[0]);return 1}
  if(d.etv){const i=d.etv.indexOf(':'),k=d.etv.slice(0,i),x=d.etv.slice(i+1);poe(id,k,k==='cena'?+x:x);ras(id).ok[etK()]=false;reRender();return 1}

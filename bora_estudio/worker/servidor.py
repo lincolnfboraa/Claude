@@ -13,7 +13,7 @@ FILA = queue.Queue()
 def sb(metodo, path, corpo=None):
     r = urllib.request.Request(URL + path, method=metodo, data=json.dumps(corpo).encode() if corpo is not None else None,
                                headers={'apikey': KEY, 'Content-Type': 'application/json', 'Prefer': 'return=representation'})
-    return json.load(urllib.request.urlopen(r, timeout=60))
+    b = urllib.request.urlopen(r, timeout=60).read(); return json.loads(b) if b.strip() else None      # função sem retorno responde vazio (204)
 
 ULTIMA = [0.0]                                         # hora do último avanço de etapa (detecta vídeo travado)
 def etapa(projeto_id, texto, pct, **extra):
@@ -31,17 +31,33 @@ def traduzir(b):
         return {'tipo': 'final', 'projeto_id': r['id'], 'cliente': r.get('cliente_id')}
     return None
 
-def avisar(p, ok, erro=''):
+def avisar(p, ok, erro='', parou=''):
     try:
         import avisos
         pr = (sb('GET', f"/rest/v1/projetos?id=eq.{p['projeto_id']}&select=titulo,cliente_id") or [{}])[0]
         nome = (sb('GET', f"/rest/v1/clientes?id=eq.{pr.get('cliente_id')}&select=nome") or [{}])[0].get('nome', '')
         if not ok: t = ('Erro na edição', f"{pr.get('titulo')} · {nome}: {erro}")
+        elif parou: t = ('Parei antes do 4K', f"{pr.get('titulo')} · v{p.get('versao') or ''}: {parou}")
         elif p['tipo'] == 'final': t = ('4K pronto pra baixar', f"{pr.get('titulo')} · {nome}")
         else: t = (f"Prévia pronta: {pr.get('titulo')}", f"{nome} · v{p.get('versao') or ''} pra revisar")
         avisos.enviar(t[0], t[1], '/#v=' + p['projeto_id'])
     except Exception as e:
         print('aviso:', e, flush=True)
+
+def seguir_pro_4k(p):
+    """'Direto pro 4K' (app, etapa Final): original_meta.aprovar_direto = número da versão. Prévia pronta e checagem limpa: aprova sozinho, com a mesma função do botão do app, e o vigia começa o 4K.
+    Problema NOVO na checagem (que a versão anterior, já vista pelo editor, não tinha): não aprova, deixa em revisão e avisa. Roda depois de tudo gravado, pra ninguém escrever por cima do pedido do 4K."""
+    n, pid = p.get('versao'), p['projeto_id']
+    if p['tipo'] == 'final' or not n: return avisar(p, True)
+    m = sb('GET', f'/rest/v1/projetos?id=eq.{pid}&select=original_meta')[0]['original_meta'] or {}
+    if m.get('aprovar_direto') != n: return avisar(p, True)
+    ruins = lambda k: [x['item'] for x in m.get(f'validacao_v{k}') or [] if x.get('ok') is False]
+    novos = [x for x in ruins(n) if x not in ruins(n - 1)] if m.get(f'validacao_v{n}') else ['não consegui checar a prévia']
+    m.pop('aprovar_direto'); m.pop('parou_4k', None)
+    if novos: m['parou_4k'] = {'versao': n, 'motivos': novos}
+    sb('PATCH', f'/rest/v1/projetos?id=eq.{pid}', {'original_meta': m})
+    if novos: return avisar(p, True, parou=', '.join(novos))
+    sb('POST', '/rest/v1/rpc/aprovar_projeto', {'p_projeto': pid}); print(f'v{n} aprovada direto pro 4K:', pid, flush=True)
 
 def esperar_acer(et=None, max_s=300):
     """O computador de render pode estar só se atualizando (o editor acabou de reiniciar com código novo) ou ter dado sinal há pouco:
@@ -68,13 +84,13 @@ def processar(p):
                 fila_enfileirar(motor.preparar(p, et, sb))
                 return                                 # a entrega acontece quando o worker devolver (cuidar_da_fila)
             if previa_externa(p, et):
-                avisar(p, True); return
+                seguir_pro_4k(p); return
         t0 = time.time()
         motor.executar(p, etapa=et, sb=sb)             # computador de render desligado: tudo no VPS (como sempre)
         chave = 'motor_final' if p['tipo'] == 'final' else f"motor_v{p.get('versao') or ''}"
         registrar_motor(pid, chave, {'feito': 'VPS', 'segundos': round(time.time() - t0)} if p['tipo'] == 'final'
                         else {'transcricao': 'VPS', 'previa': 'VPS', 'ia': 'VPS', 'segundos': round(time.time() - t0)})
-        avisar(p, True)
+        seguir_pro_4k(p)
     except Exception as e:
         if type(e).__name__ == 'AguardaAprovacao':        # roteiro pronto, esperando o editor aprovar (não é erro; o app libera ao aprovar)
             print('aguardando a aprovação do roteiro:', pid, flush=True); return
