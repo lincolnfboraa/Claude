@@ -675,8 +675,8 @@ function assertividade(){const pares=[],eds=[];todos().forEach(v=>{const m=v.med
  if(!eds.length)return '';const med=a=>(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1).replace('.',',');
  return `<small style="display:block;opacity:.7;margin-top:8px">Média das suas notas: ${med(eds)} (${eds.length} versões)${pares.length?` · a IA erra em média ${med(pares)} ponto(s) em relação a você`:''}</small>`}
 function listaVerif(t,arr){return `<h3 class="rot">${esc(t)}</h3><div class="lst">${arr.map(x=>`<div class="ln"><span style="width:22px;text-align:center;font-weight:700;color:${x.ok===true?'var(--ok)':x.ok===false?'var(--warn)':'var(--faint)'}">${x.ok===true?'✓':x.ok===false?'!':'·'}</span><span class="tx"><b style="font-size:14px">${esc(x.item)}</b><small>${esc(x.detalhe)}</small></span></div>`).join('')}</div>`}
-/* som nos destaques: na palavra principal; as de apoio ficam com a tecla. Mais de um marcado, reveza. m.sfx = {destaques}; vídeo antigo tem 'tic', 'tic_whoosh' ou true */
-const SDEST=[['tic','Tic','Typing nas palavras de apoio e tic seco na principal',[]],['clique','Clique','Typing nas de apoio e clique de botão na principal',['clique']],['tecla','Só typing','A mesma tecla em todas as palavras',[]]];
+/* som nos destaques: CADA palavra que entra bate o som. Mais de um marcado, alterna palavra por palavra. m.sfx = {destaques}; vídeo antigo tem 'tic', 'tic_whoosh' ou true */
+const SDEST=[['tic','Tic','Um tic seco em cada palavra que entra',[]],['clique','Clique','Um clique de botão em cada palavra',['clique']],['tecla','Typing','Uma tecla de computador em cada palavra',[]]];
 /* transições: só nas emendas que você escolher. [chave, nome, descrição, arquivos, segundo do impacto dentro do som (cai em cima do corte), volume de pico] */
 const STROCA=[['virada','Virada','O Remove the opponent',['virada'],.352,.43],['zoom','Zoom','Grave, de aproximar',['zoom'],.334,.4],['vento','Vento','Passagem curta',['vento'],.166,.4],['suspense','Suspense','Sobe e termina no corte',['suspense'],.929,.3],['camera','Câmera','Disparo de foto',['camera_1','camera_2','camera_3'],.08,.5],['ar','Whoosh','O do seu Drive',[],.35,.2]];
 const SFXP={destaques:['tic']};            // vídeo novo já nasce assim; transição nunca entra sozinha
@@ -686,7 +686,7 @@ function somNome(d){return d.length?lista(d.map(k=>SDEST.find(x=>x[0]===k)[1].to
 const poeSom=(ks,k)=>SDEST.map(x=>x[0]).filter(x=>x===k?!ks.includes(k):ks.includes(x));
 function blocoSfx(){const x=sfxDe(S.sfx);
  return `<h3 class="rot">Som nos destaques</h3><div class="chips">${SDEST.map(([k,n])=>`<button class="chip ${x.includes(k)?'on':''}" data-sfx="${k}">${n}</button>`).join('')}</div>
- <small style="color:var(--sub);display:block;margin-top:6px">Toca no título e nas palavras em destaque. As transições entre takes você escolhe depois da v1, uma por uma.</small>`}
+ <small style="color:var(--sub);display:block;margin-top:6px">Bate em cada palavra que entra no título e nos destaques. As transições entre takes você escolhe depois da v1, uma por uma.</small>`}
 function blocoGancho(c){const g=S.gancho;
  return `<h3 class="rot">Gancho</h3><textarea id="gfrase" rows="2" placeholder="Título do gancho, exatamente como deve aparecer (opcional). Vazio: a IA cria. Ideias e observações vão no briefing.">${esc(g.frase||'')}</textarea>
   <div class="chips">${GANCHOS.map((x,i)=>`<button class="chip" data-gsug="${i}">${esc(x)}</button>`).join('')}</div>
@@ -928,9 +928,9 @@ function salvaFrase(id,k,txt){const T=telas(id),r=ras(id),ws=T.legendas[k][3],ou
 function pegaBib(){if(!S.bib&&!S.bibP){S.bibP=1;bibGet('/biblioteca/lista').then(x=>S.bib=x).catch(()=>{}).then(()=>{S.bibP=0;if(S.bib&&etK()==='som')reRender()})}}
 const blocoVol=id=>`<h3 class="rot">Volume dos efeitos</h3><div class="chips">${VOLS.map(([k,n])=>fic('vol',k,n,val(id,'vol')===k)).join('')}</div>`;
 function etSom(id){const sd=val(id,'sfd'),est=val(id,'est'),tpl=val(id,'tpl');pegaBib();
- return `${cab('Som','Toca no título e nas palavras em destaque, junto com a entrada delas.')}
+ return `${cab('Som','Bate em cada palavra que entra no título e nos destaques, no ritmo delas.')}
  <div class="lst sons">${SDEST.map(([k,n,x])=>`<div class="ln ${sd.includes(k)?'lig':''}"><button class="bplay" data-somp="${k}" aria-label="Ouvir ${n}">${SV(I.play)}</button><button class="somb" data-ets="${k}" aria-pressed="${sd.includes(k)}"><span class="tx"><b>${n}</b><small>${x}</small></span><span class="rd ck${sd.includes(k)?' on':''}"></span></button></div>`).join('')}</div>
- <p class="nota">${!sd.length?'Sem nada marcado, os destaques entram sem som.':!est.length?(tpl==='nenhum'?'Com "Só legenda" não tem palavra em destaque, então esses sons não tocam.':'Sem destaques, eles tocam só no título.'):sd.length>1?'Com mais de um marcado, reveza a cada destaque.':'Pode marcar mais de um, aí reveza a cada destaque.'}</p>
+ <p class="nota">${!sd.length?'Sem nada marcado, os destaques entram sem som.':!est.length?(tpl==='nenhum'?'Com "Só legenda" não tem palavra em destaque, então esses sons não tocam.':'Sem destaques, eles tocam só no título.'):sd.length>1?'Com mais de um marcado, eles alternam palavra por palavra.':'Pode marcar mais de um, aí eles alternam palavra por palavra.'}</p>
  ${sd.length?blocoVol(id)+`<button class="pill full" style="margin-top:16px" data-ouvir="${id}">${SV(I.play)}Ouvir</button>`:''}
  <div class="chips" style="margin-top:14px"><button class="chip" data-biblioteca>Trocar o tic ou a tecla</button></div>`}
 /* ---- transições: os takes em fila e, em cada emenda, o som que você escolher ---- */
@@ -965,15 +965,15 @@ function rebobinaTr(){const el=VD.el;if(!el||etK()!=='trans')return;TR.feito=new
 function pintaFita(t){const F=$('#fita');if(!F)return;F.querySelectorAll('.tk').forEach(b=>b.classList.toggle('ag',t>=+b.dataset.a&&t<+b.dataset.b))}
 function ouveEmenda(id,k){const e=emendas(id).find(x=>x.k===k);if(!e)return;acOn();const vai=()=>{if(etK()==='trans'&&S.em===k)tocaTrecho(e.t-1.6,e.t+1.4)};
  if(!e.som||arqsTr(e.som).length&&arqsTr(e.som).every(i=>TR.buf[i]))return vai();carregaTr(e.som).then(vai).catch(x=>{toast('Não consegui abrir o som: '+x.message);vai()})}
-/* amostra do som dos destaques: tecla, tecla e cada som marcado, com o volume escolhido, do mesmo jeito que o motor usa */
+/* amostra: dois destaques de quatro palavras, a última é a principal, com a mesma conta do motor (montagem.batidas) */
 async function ouvirSom(id,so){const ctx=acOn();
  if(!S.bib||!S.bib.sons)S.bib=await bibGet('/biblioteca/lista');const e=S.bib.escolhidos,g=10**({baixo:-6,medio:0,alto:5}[val(id,'vol')]/20),t0=ctx.currentTime+.05;
  const pega=async(i,seg,alvo)=>{if(!i)return null;if(!S.bibAud[i])S.bibAud[i]=URL.createObjectURL(await bibGet('/biblioteca/som?id='+encodeURIComponent(i),true));
   const b=await ctx.decodeAudioData(await (await fetch(S.bibAud[i])).arrayBuffer()),d=b.getChannelData(0);let pico=0;for(const x of d)if(Math.abs(x)>pico)pico=Math.abs(x);let ini=0;while(ini<d.length&&Math.abs(d[ini])<pico*.2)ini++;
   return {b,ini:Math.max(0,ini/b.sampleRate-.004),seg,v:alvo/(pico||1)}};
  const toca=(x,t)=>{if(!x)return;const s=ctx.createBufferSource(),v=ctx.createGain(),k=Math.max(ctx.currentTime+.05,t0)+t;s.buffer=x.b;v.gain.setValueAtTime(Math.min(1.5,x.v*g),k);v.gain.setValueAtTime(Math.min(1.5,x.v*g),k+x.seg*.7);v.gain.linearRampToValueAtTime(0,k+x.seg);s.connect(v).connect(ctx.destination);s.start(k,x.ini,x.seg)};
- const [tc,ds]=await Promise.all([pega(e.tecla||e.tic,.12,.32),Promise.all((so?[so]:val(id,'sfd')).map(k=>k==='tic'?pega(e.tic,.07,.5):k==='clique'?pega('casa:clique.wav',.17,.45):pega(e.tecla||e.tic,.12,.32)))]);
- ds.forEach((x,i)=>{const t=i*1.1;toca(tc,t);toca(tc,t+.2);toca(tc,t+.4);toca(x,t+.66)})}
+ const ds=await Promise.all((so?[so]:val(id,'sfd')).map(k=>k==='tic'?pega(e.tic,.07,.5):k==='clique'?pega('casa:clique.wav',.17,.4):pega(e.tecla||e.tic,.12,.6)));
+ for(let i=0;i<(so?4:8);i++){const w=i%4,x=ds[w%ds.length];if(x)toca({...x,v:x.v*(w===3?1:.63)},(i>>2)*1.3+w*.24)}}
 function blocoCapaFinal(id,m){const temCapa=(m.anexos||[]).some(x=>x.capa_final);return `<h3 class="rot">Capa final (CRM e RQE)</h3><div class="anx">${S.capaF[id]?`<span class="anxi">${SV(I.clipe)}<b>${esc(S.capaF[id].name)}</b><button data-rmcapa="${id}" aria-label="Remover">✕</button></span>`:temCapa?`<span class="anxi">${SV(I.ok)}<b>Já tem uma neste projeto</b></span>`:''}
   <label class="pill sm" style="cursor:pointer">${SV(I.clipe)}${temCapa||S.capaF[id]?'Trocar':'Anexar'}<input type="file" id="capaf" data-proj="${id}" accept="image/*" hidden></label></div>`}
 function etFinal(id){const v=vid(id),m=v.media||{},mu=mudancas(id),ia=mu.some(x=>x.ia),n=vatual(v).n,fmt=val(id,'fmt');

@@ -206,7 +206,7 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
     lista_sfx = None
     ESTADO_TELAS.update(_emendas(telas, pcs, arqs, pl, ro))
     if sfx:                                                    # efeitos sonoros (opcional por projeto): batidas no título e nos destaques, transição só nas emendas que o editor escolheu
-        lista_sfx = []; sons = {}; antigo = {'tic': 'destaque:tic', 'tecla': 'apoio', 'whoosh': 'corte', 'pop': 'pop'}
+        lista_sfx = []; sons = {}; antigo = {'tic': 'destaque:tic', 'whoosh': 'corte', 'pop': 'pop'}
         sfx = {k: {**e, 'arquivo': os.path.join(pasta, e['arquivo']), 'pico_s': float(e.get('pico_s') or 0)} for k, e in sfx.items() if e and os.path.exists(os.path.join(pasta, e['arquivo']))}
         for k, e in sfx.items(): sons.setdefault(e.get('uso') or antigo.get(k, ''), []).append(k)
         poe = lambda t, k: lista_sfx.append((max(0.0, t - sfx[k]['pico_s']), sfx[k]['arquivo']))
