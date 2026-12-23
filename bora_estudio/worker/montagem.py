@@ -257,7 +257,7 @@ def pecas(plano, arquivos, palavras, pasta):
                 w = pw[k]
                 if x - 0.02 <= w['s'] < y:
                     g = g0 + (k - k0); achadas.add(k)
-                    tokens.append({'tok': corr.get(g, w['w']), 's': round(t_out + w['s'] - x, 3), 'e': round(t_out + min(w['e'], y) - x, 3), 'i': g})
+                    if corr.get(g, w['w']).strip(): tokens.append({'tok': corr.get(g, w['w']), 's': round(t_out + w['s'] - x, 3), 'e': round(t_out + min(w['e'], y) - x, 3), 'i': g})      # vazia = o editor tirou da legenda
             out.append((ai, fa, fb, quadro))
             onde.append((t_out, ai, x, y)); t_out += (fb - fa) / FPS
         # palavra da emenda: o som dela ficou no fim da peça anterior (ou começou um tiquinho antes desta) e a legenda a perdia ('dos temas [que] vocês')
@@ -265,7 +265,7 @@ def pecas(plano, arquivos, palavras, pasta):
             if k in achadas: continue
             w = pw[k]; meio = (w['s'] + w['e']) / 2
             p = next((p for p in reversed(onde) if p[1] == ai and p[2] <= meio < p[3]), None)
-            if p:
+            if p and corr.get(g0 + (k - k0), w['w']).strip():
                 g = g0 + (k - k0); s_ = p[0] + max(w['s'], p[2]) - p[2]
                 tokens.append({'tok': corr.get(g, w['w']), 's': round(s_, 3), 'e': round(p[0] + min(w['e'], p[3]) - p[2], 3), 'i': g})
     tokens.sort(key=lambda t: t['s'])

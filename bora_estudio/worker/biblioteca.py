@@ -81,7 +81,8 @@ def _forca(x):
     m = x.mean(axis=1); F = np.fft.rfft(m); F[np.fft.rfftfreq(len(m), 1 / SR) < 800] = 0; w = int(0.01 * SR)
     return float(np.sqrt(np.convolve(np.fft.irfft(F, len(m)) ** 2, np.ones(w) / w).max())) + 1e-9
 
-def processar(origem, destino, tipo):
+VOLUMES = {'baixo': -6.0, 'medio': 0.0, 'alto': 5.0}                         # dB em cima do volume padrão (escolha do app, original_meta.sfx_vol)
+def processar(origem, destino, tipo, extra_db=0.0):
     """Apara o silêncio do começo, limita a duração (fade no fim), leva o pico a PICO_DB e grava WAV 24 bits estéreo.
     Devolve o segundo (dentro do arquivo gravado) em que o som tem o impacto: é nele que o corte ou destaque acontece."""
     x = _decodificar(origem)
@@ -94,8 +95,8 @@ def processar(origem, destino, tipo):
     pico = float(np.abs(x).max())
     if pico <= 1e-6: raise RuntimeError('efeito sonoro sem sinal: ' + os.path.basename(origem))
     if tipo in ('tic', 'tecla'):                           # estalo curto: o pico engana (uma tecla some, um bipe grita), então o volume é igualado pelo que se ouve
-        x = x * min(10 ** (PICO_DB[tipo] / 20) / _forca(x), 10 ** (-6 / 20) / pico)
-    else: x = x * (10 ** (PICO_DB[tipo] / 20) / pico)
+        x = x * min(10 ** ((PICO_DB[tipo] + extra_db) / 20) / _forca(x), 10 ** (-3 / 20) / pico)
+    else: x = x * (10 ** ((PICO_DB[tipo] + extra_db) / 20) / pico)
     n = len(x); fo, fi = min(int((0.025 if tipo in ('tic', 'tecla') else FADE_S) * SR), n // 2), min(int(0.003 * SR), n // 2)
     if fo: x[n - fo:] *= np.cos(np.linspace(0, np.pi / 2, fo))[:, None] ** 2
     if fi: x[:fi] *= np.linspace(0, 1, fi)[:, None]
@@ -106,7 +107,7 @@ def processar(origem, destino, tipo):
     if r.returncode: raise RuntimeError('não consegui gravar o efeito sonoro: ' + r.stderr.decode()[-120:])
     return round(pico_s, 3)
 
-def preparar_sfx(pasta_projeto, modo=True):
+def preparar_sfx(pasta_projeto, modo=True, volume=None):
     """Baixa (com cache) e prepara os sons do modo escolhido (MODOS); grava na pasta do projeto. Devolve {tipo: {arquivo, pico_s, origem}}."""
     itens = listar('SoundFX')
     saida = {}
@@ -117,7 +118,7 @@ def preparar_sfx(pasta_projeto, modo=True):
             raise
         cru = _cru(f, 'sfx')
         dest = os.path.join(pasta_projeto, f'sfx_{tipo}.wav')
-        saida[tipo] = {'arquivo': os.path.basename(dest), 'pico_s': processar(cru, dest, tipo), 'origem': f['nome']}
+        saida[tipo] = {'arquivo': os.path.basename(dest), 'pico_s': processar(cru, dest, tipo, VOLUMES.get(volume, 0.0)), 'origem': f['nome']}
     return saida
 
 def listar_fontes():

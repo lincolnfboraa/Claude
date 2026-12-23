@@ -653,6 +653,12 @@ class H(BaseHTTPRequestHandler):
             except Exception as e: traceback.print_exc(); return self._r(502, {'erro': 'Biblioteca: ' + str(e)[:150]})
             self.send_response(200); self.send_header('Content-Type', mime); self.send_header('Cache-Control', 'private, max-age=3600')
             self.send_header('Content-Length', str(len(dados))); self.end_headers(); self.wfile.write(dados); return
+        if u.path == '/telas':                             # frases da legenda com o tempo, pra corrigir no app (projeto feito antes das etapas)
+            if not usuario_da_equipe(self.headers.get('Authorization')): return self._r(401, {'erro': 'login'})
+            pid = urllib.parse.parse_qs(u.query).get('p', [''])[0]
+            if not re.fullmatch(r'[\w-]+', pid): return self._r(400, {'erro': 'projeto'})
+            try: n, telas = motor.telas_prontas(pid, sb); return self._r(200, {'n': n, 'telas': telas})
+            except Exception as e: traceback.print_exc(); return self._r(502, {'erro': 'não consegui listar as frases: ' + str(e)[:150]})
         if u.path == '/trecho':                            # pedaço curto do ORIGINAL pra ouvir/ver na aprovação do roteiro (480p, cacheado)
             if not usuario_da_equipe(self.headers.get('Authorization')): return self._r(401, {'erro': 'login'})
             q = urllib.parse.parse_qs(u.query)

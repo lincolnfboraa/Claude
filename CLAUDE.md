@@ -89,6 +89,11 @@ Siga sempre o padrão aprovado em `fabiola_reels_energeticos/PADRAO_PRODUCAO.md`
   Do clique só entra a primeira batida (o mouse faz duas), o volume é igualado pelo que se ouve (`biblioteca._forca`, não pelo pico), sem tecla na pasta o tic faz as duas (4 dB mais fraco no apoio) e tics a menos de
   90 ms viram um. O título é montado ANTES do render_base por causa disso. Sons do Drive (Bora Claude/Biblioteca/SoundFX); troca na aba Biblioteca ou por BORA_SFX_TIC, BORA_SFX_TECLA, BORA_SFX_WHOOSH e BORA_SFX_POP.
   Trocar o som no Ajuste não chama a IA (`so_formato`).
+- **Revisão por etapas (app, pedido do editor em 23/12/2026):** versão pra revisar abre um PAINEL (`painel`) com Corte, Legenda, Som e Final; cada etapa é uma tela (`telaEtapa`) com o vídeo em cima e "Aprovar". Tudo que muda fica num rascunho
+  no aparelho (`RASC`, localStorage) e vira UMA versão no fim (`gerarVersao`). Legenda junta tudo que é texto: Estilo (galeria com miniatura real em `app/estilos`, um ou VÁRIOS ao mesmo tempo, ou "Só legenda"), Título, Frases e Cores.
+  Sem IA (`so_formato` + `pedido_telas {para, textos, titulo, cores}`, `grafia`, `sfx`, `sfx_vol`, `formato`, capa final); só o pedido nas falas (etapa Corte) usa a IA, e aí `motor.aplicar_pedido` põe os textos por cima do plano dela.
+  `original_meta.textos` aceita lista de `textos.ESTILOS` ou `"nenhum"` (só legenda: os destaques ficam guardados em `_destaques_guardados` e voltam se o editor escolher um estilo). Frases: `telas_vN` (motor.telas_do_video) sai em todo render, guardado só
+  nas duas últimas versões; projeto antigo pede em `GET /telas?p=` (refaz só a conta dos tempos). Correção com `para` vazio e `apagar` tira a palavra da legenda. Miniaturas: refazer quando mudar o desenho de um estilo. Teste: `teste_telas.py`.
 - Respostas em português, linguagem natural, sem travessões.
 - **Testes antes de subir:** ajustes de layout, visual ou texto do app sobem direto, sem teste. Teste completo do motor (testes_regras.py, teste_completo.py e, se mexer no Acer, teste_render_externo.py) só quando a mudança pode comprometer uma entrega: montagem do vídeo, imagem, áudio, 4K, fila ou envio de arquivos.
 - **Aprovação do roteiro obrigatória (Diretor Bora, fase A):** na primeira versão (sem ajuste), depois de mapa e roteiro o motor PARA (`motor.AguardaAprovacao`, não é erro) e grava

@@ -179,6 +179,7 @@ def aninha(k, faz, e0, e1, pena, menor=0.74, folga_lado=22):
 # Composições tiradas das referências do editor (dez/2026): fontes misturadas, linhas encostando uma na outra e cada palavra com a sua entrada.
 COMPOSTOS = ('cascata', 'empilhado', 'manuscrito', 'foco')
 TITULOS_COMPOSTOS = ('manuscrito', 'cascata')
+ESTILOS = (*COMPOSTOS, 'pop', 'serifa', 'lettering')      # tudo que o app deixa escolher (um ou vários); 'nenhum' = só legenda
 QPS = 30000 / 1001
 def partes_destaque(d):
     """(palavras antes da principal, principal, palavras depois), a partir das linhas do plano."""
@@ -193,12 +194,16 @@ def serve(est, d):
     return {'cascata': 1 <= na + nb and na <= 3 and nb <= 3, 'empilhado': 2 <= na <= 5 and nb <= 2, 'manuscrito': 1 <= na + nb and na <= 4 and nb <= 4 and len(g) <= 14,
             'foco': na <= 3 and nb == 0}[est]
 def variar(dests, modo='variado', semente=0):
-    """Escolhe a composição de cada destaque sem repetir a anterior. modo: variado | classico (os três estilos antigos) | nome de uma composição.
+    """Escolhe a composição de cada destaque sem repetir a anterior. modo: variado | classico (os três estilos antigos) | nome de uma composição | lista de ESTILOS (reveza só entre eles).
     Preço e selo de campanha nunca mudam. Roda uma vez, na criação do plano: a prévia e o 4K saem iguais."""
     out, ant, giro = [], None, semente
     for d in sorted(dests or [], key=lambda d: d['palavra_inicio']):
         e = d['estilo']
-        if e not in ('preco', 'selo') and modo != 'classico':
+        if e not in ('preco', 'selo') and isinstance(modo, (list, tuple)):
+            fila = [modo[(giro + j) % len(modo)] for j in range(len(modo))]; ops = [x for x in fila if x not in COMPOSTOS or serve(x, d)]
+            novo = next((x for x in ops if x != ant), ops[0] if ops else next((x for x in COMPOSTOS if serve(x, d)), e))      # frase que não cabe em nenhum dos escolhidos
+            d = {**d, 'estilo': novo}; giro += 1
+        elif e not in ('preco', 'selo') and modo != 'classico':
             alvo = [modo] if modo in COMPOSTOS else [e] if e in COMPOSTOS and e != ant else []
             fila = alvo + [COMPOSTOS[(giro + j) % 4] for j in range(4)]
             novo = next((x for x in fila if serve(x, d) and (x != ant or x in alvo)), None)
@@ -209,9 +214,32 @@ def variar(dests, modo='variado', semente=0):
 
 def aplicar_estilo(pl, modo, semente=0):
     """Grava no plano os estilos dos destaques e do título. Fica no plano (e não no render) pra a versão aprovada sair igual no 4K."""
-    modo = modo if modo in ('variado', 'classico', *COMPOSTOS) else 'variado'
+    if modo in ('nenhum', ['nenhum']):                      # só legenda: guarda os destaques no plano, pra voltarem se o editor mudar de ideia
+        if pl.get('destaques'): pl['_destaques_guardados'] = pl['destaques']
+        pl['destaques'] = []; pl.setdefault('_titulo_modelo', TITULOS_COMPOSTOS[semente % 2]); return pl
+    if not pl.get('destaques') and pl.get('_destaques_guardados'): pl['destaques'] = pl.pop('_destaques_guardados')
+    if isinstance(modo, (list, tuple)):
+        esc = [x for x in modo if isinstance(x, str) and x in ESTILOS]; tits = [x for x in esc if x in TITULOS_COMPOSTOS]
+        if esc:
+            pl['destaques'] = variar(pl.get('destaques'), esc, semente)
+            pl['_titulo_modelo'] = tits[semente % len(tits)] if tits else TITULOS_COMPOSTOS[semente % 2] if any(x in COMPOSTOS for x in esc) else 'premium'; return pl
+    modo = modo if isinstance(modo, str) and modo in ('variado', 'classico', *COMPOSTOS) else 'variado'
     pl['destaques'] = variar(pl.get('destaques'), modo, semente)
     pl['_titulo_modelo'] = 'premium' if modo == 'classico' else modo if modo in TITULOS_COMPOSTOS else TITULOS_COMPOSTOS[semente % 2]
+    return pl
+
+def corrigir_destaques(pl, trocas):
+    """Palavra corrigida na legenda também muda no destaque que a cobre. trocas: [(índice da palavra, de, para)]; para vazio = a palavra sai."""
+    n_ = lambda w: w.casefold().strip('.,?!:;…"“”')
+    for d in pl.get('destaques') or []:
+        for g, de, para in trocas:
+            if not d['palavra_inicio'] <= g <= d['palavra_fim']: continue
+            for ln in d.get('linhas') or []:
+                ps = ln['texto'].split(); k = next((j for j, w in enumerate(ps) if n_(w) == n_(de)), None)
+                if k is None: continue
+                novo = para.strip('.,;:…'); ps[k:k + 1] = [novo.upper() if ps[k].isupper() and len(ps[k]) > 1 else novo] if novo else []; ln['texto'] = ' '.join(ps); break
+        d['linhas'] = [ln for ln in d.get('linhas') or [] if ln['texto'].strip()]
+    pl['destaques'] = [d for d in pl.get('destaques') or [] if any(ln['papel'] == 'grande' for ln in d['linhas']) or d['estilo'] in ('preco', 'selo')]
     return pl
 
 class Roteiro:

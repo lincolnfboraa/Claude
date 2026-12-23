@@ -97,7 +97,7 @@ def aplicar_grafia(pal, nomes, meta, pasta):
     G = montagem.indice_global(pal); mudou, feitos = set(), {}
     for c in itens:
         g, de, para = int(c['palavra']), str(c['de']), str(c['para']).strip()
-        if not para: continue
+        if not para and not c.get('apagar'): continue                      # apagar: a palavra sai da legenda (a voz continua)
         ok = lambda k: nomes[G[k][0]].casefold() == str(c.get('arquivo', '')).casefold() and pal[G[k][0]][G[k][1]]['w'] in (de, para)
         if not (0 <= g < len(G) and ok(g)):                             # a ordem dos arquivos mudou: procura a mesma palavra no mesmo arquivo, só se for única
             achadas = [k for k in range(len(G)) if ok(k)]
@@ -108,6 +108,36 @@ def aplicar_grafia(pal, nomes, meta, pasta):
         feitos[g] = int(c.get('versao') or 1)
     for ai in mudou: json.dump(pal[ai], open(os.path.join(pasta, f'transcricao_{ai + 1:02d}.json'), 'w'), ensure_ascii=False)
     return feitos
+
+def aplicar_pedido(pl, meta, n, semente=0, novo=True):
+    """O que o editor aprovou nas etapas do app (original_meta.pedido_telas = {para: n, textos, titulo, cores}), sem IA. Vale tanto na versão que só refaz os textos
+    quanto na que também passa pela IA (corte): entra por cima do plano pronto. novo=False: plano retomada, já tem tudo."""
+    ped = (meta or {}).get('pedido_telas') or {}
+    if novo and ped.get('para') == n:
+        if ped.get('textos'): textos.aplicar_estilo(pl, ped['textos'], semente)
+        t = {k: str(v).strip() for k, v in (ped.get('titulo') or {}).items() if k in ('rotulo', 'tema', 'pergunta')}
+        if t:
+            if not t.get('tema'): t.pop('tema', None)
+            pl['titulo'] = {**(pl.get('titulo') or {}), **t}; pl['usar_titulo'] = bool(pl['titulo'].get('tema'))
+        if ped.get('cores'): pl['cores'] = {}                  # a cor escolhida no app manda (a do plano veio de um pedido antigo)
+    if novo:
+        suas = [c for c in (meta or {}).get('grafia') or [] if int(c.get('versao') or 1) == n]; idx = {int(c['palavra']) for c in suas}
+        textos.corrigir_destaques(pl, [(int(c['palavra']), str(c.get('tela') or c['de']), str(c['para'])) for c in suas])
+        if idx and pl.get('correcoes'): pl['correcoes'] = [c for c in pl['correcoes'] if str(c.get('palavra')) not in {str(k) for k in idx}]      # a palavra do editor vale mais que a correção da IA
+        lista = (meta or {}).get('textos')
+        if isinstance(lista, list) and not (ped.get('para') == n and ped.get('textos')): textos.aplicar_estilo(pl, lista, semente)      # destaque novo da IA também segue os estilos escolhidos
+    if (meta or {}).get('textos') in ('nenhum', ['nenhum']) and pl.get('destaques'): textos.aplicar_estilo(pl, 'nenhum', semente)
+    return pl
+
+def telas_do_video(ro, pl, pal, tokens, tit=None):
+    """O que está escrito na tela e quando, pro app mostrar por etapas: legendas [início, fim, coberta por destaque, [[índice, arquivo, palavra da transcrição, palavra na tela]]],
+    destaques, título e os momentos dos sons."""
+    G = montagem.indice_global(pal); leg = []
+    for b in ro.blocos:
+        ws = [t for t in tokens if b['i0'] <= t['i'] <= b['i1'] and b['s'] - 0.05 <= t['s'] <= b['e'] + 0.05]
+        if ws: leg.append([round(b['s'], 2), round(b['e'], 2), int(bool(b.get('oculto'))), [[t['i'], G[t['i']][0], pal[G[t['i']][0]][G[t['i']][1]]['w'], t['tok']] for t in ws]])
+    return {'legendas': leg, 'destaques': [{'i': d['palavra_inicio'], 'estilo': d['estilo'], 'texto': ' '.join(x['texto'] for x in d.get('linhas') or [])} for d in pl.get('destaques') or []],
+            'titulo': {k: (tit or {}).get(k) or '' for k in ('rotulo', 'tema', 'pergunta')} if tit else None, 'tics': [[round(t, 2), int(f)] for t, f in montagem.escolher_tics(ro.tics, ro.fim)]}
 
 PREFIXOS_IDEIA = re.compile(r'^\s*(gostei|gosto|tipo|algo como|algo assim|ex\.?\s*:|exemplo|sugest|ideia|pode ser|que tal|quero|manter|mantenha|usar|use|comece|come[çc]ar|abrir com|abra com|inspir)', re.I)
 def gancho_texto(frase):
@@ -127,21 +157,15 @@ def crf_4k(meta):
 
 CRF_INTER = {24: 14, 16: 11, 10: 8}                       # etapas intermediárias do 4K (trechos, B-roll, cards): quase sem perda quando o final pede qualidade
 CAPA_FINAL_S = float(os.environ.get('BORA_CAPA_FINAL_S', '3.5'))               # segundos da capa final (CRM e RQE)
-def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa=(45, 80), crf_final=24, pasta=None, anda=None, sfx=None, crf_i=14, vocab=None):
-    pasta = pasta or os.path.join(TRAB, pid)
-    pcs, tokens, dur = montagem.pecas(pl, arqs, pal, pasta)
-    if not pcs: raise RuntimeError('o plano não gerou nenhum trecho')
-    base = os.path.join(pasta, f'_base_{altura}.mp4'); fmt = pl.get('_formato') or 'vertical'
-    a, b = faixa
-    prog = (lambda f, txt='Montando o vídeo a partir dos originais': etapa(txt, a + int((b - a) * f))) if etapa else None
-    tokens_orig = tokens                                       # a verificação compara com o que foi FALADO; a tela usa os termos trocados
+def montar_textos(pl, tokens, dur, cores, pal, vocab=None):
+    """Legendas, destaques e título com os tempos da montagem, sem desenhar nada: (Roteiro, plano com os termos trocados, telas pro app). Barato: o servidor usa pra listar as frases."""
     if (vocab or {}).get('sensiveis'):                         # nomes comerciais: na tela viram 'a caneta', 'as canetas' (o áudio não muda)
         import vocabulario
         tokens = vocabulario.mascarar_tokens(tokens, vocab)
         pl = {**pl, 'destaques': [{**d, 'linhas': [{**l, 'texto': vocabulario.mascarar_texto(l.get('texto', ''), vocab)} for l in d.get('linhas', [])]} for d in pl.get('destaques', [])]}
         if pl.get('titulo'): pl['titulo'] = {k: (vocabulario.mascarar_texto(v, vocab) if isinstance(v, str) else v) for k, v in pl['titulo'].items()}
         if (pl.get('_gancho') or {}).get('frase'): pl['_gancho'] = {**pl['_gancho'], 'frase': vocabulario.mascarar_texto(pl['_gancho']['frase'], vocab)}
-    ro = textos.Roteiro(tokens, dur, cores.get('leg'), cores.get('dest'), fmt)
+    ro = textos.Roteiro(tokens, dur, cores.get('leg'), cores.get('dest'), pl.get('_formato') or 'vertical')
     ro.outros = [d['palavra_inicio'] for d in pl.get('destaques', [])]
     for d in pl.get('destaques', []): ro.destaque(d)           # antes da montagem (e o título também): os efeitos sonoros precisam saber quando cada palavra entra
     g = pl.get('_gancho') or {}; modelo = g.get('template') or 'ia'
@@ -153,6 +177,19 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
         seg1 = max(fim1) if fim1 else 3.0
         ini = max(0.0, min(t['s'] for t in tokens) - 0.1) if montagem.cenas_do(s0)[0] and tokens else 0.0      # abriu com cena sem fala: o título espera a fala, pra não tampar a cena
         ro.titulo(tit, min(max(seg1 - ini + 1.0, 3.0), 5.5), (pl.get('_titulo_modelo') or 'premium') if modelo == 'ia' else modelo, cores.get('caixa'), t0=ini)
+    return ro, pl, telas_do_video(ro, pl, pal, tokens, tit if mostrar else None)
+
+ESTADO_TELAS = {}                                         # telas do último render (vai no resultado da prévia)
+def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa=(45, 80), crf_final=24, pasta=None, anda=None, sfx=None, crf_i=14, vocab=None):
+    pasta = pasta or os.path.join(TRAB, pid)
+    pcs, tokens, dur = montagem.pecas(pl, arqs, pal, pasta)
+    if not pcs: raise RuntimeError('o plano não gerou nenhum trecho')
+    base = os.path.join(pasta, f'_base_{altura}.mp4'); fmt = pl.get('_formato') or 'vertical'
+    a, b = faixa
+    prog = (lambda f, txt='Montando o vídeo a partir dos originais': etapa(txt, a + int((b - a) * f))) if etapa else None
+    tokens_orig = tokens                                       # a verificação compara com o que foi FALADO; a tela usa os termos trocados
+    ro, pl, telas = montar_textos(pl, tokens, dur, cores, pal, vocab)
+    ESTADO_TELAS.clear(); ESTADO_TELAS.update(telas)
     lista_sfx = None
     if sfx:                                                    # efeitos sonoros (opcional por projeto): tic nas letras, whoosh nas trocas de história, pop nos destaques
         lista_sfx = []
@@ -165,7 +202,7 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
                                                                                            apoio=(os.path.join(pasta, k['arquivo']), float(k.get('pico_s') or 0)) if k and os.path.exists(os.path.join(pasta, k['arquivo'])) else None)
             if evs: lista_sfx.append((0.0, fx)); print(f'tics nas letras: {len(evs)}', flush=True)
         print(f'efeitos sonoros: {len(lista_sfx)} no vídeo', flush=True)
-    capa = next((x for x in pl.get('_anexos', []) if x.get('capa_final') and os.path.exists(x.get('caminho', ''))), None)      # capa final anexada no app
+    capa = next((x for x in reversed(pl.get('_anexos') or []) if x.get('capa_final') and os.path.exists(x.get('caminho', ''))), None)      # capa final anexada no app
     hdr = montagem.render_base(pcs, arqs, base, altura, crf_i, prog, sfx=lista_sfx or None, capa={'imagem': capa['caminho'], 'dur': CAPA_FINAL_S} if capa else None,
                                rostos=pl.get('_rostos'), formato=fmt)
     if pl.get('broll') and pl.get('_broll_arquivos'):
@@ -281,6 +318,8 @@ def preparar(p, etapa, sb, correcao=None):
         elif anterior and not correcao and (meta.get('so_formato') or {}).get('para') == n:      # só trocar o formato (ou renderizar de novo com o motor novo): mesma edição, sem chamar a IA
             pl = json.loads(json.dumps(anterior)); pl['nao_feito'] = ''
             copiar_roteiro(pasta, n, pl, (meta.get('so_formato') or {}).get('cenas'))
+            capas = [a for a in meta.get('anexos') or [] if a.get('capa_final')]                          # capa final anexada depois: entra sem IA
+            if capas: pl['_anexos'] = [a for a in pl.get('_anexos') or [] if not a.get('capa_final')] + capas
             if (meta.get('so_formato') or {}).get('textos'): textos.aplicar_estilo(pl, meta['so_formato']['textos'], zlib.crc32(str(pid).encode()))
             pl['resumo'] = (meta.get('so_formato') or {}).get('resumo') or f"Mesma edição da v{n - 1}, agora em {'horizontal (16:9)' if meta.get('formato') == 'horizontal' else 'vertical (9:16)'}."
         else:
@@ -341,6 +380,7 @@ def preparar(p, etapa, sb, correcao=None):
         if not os.path.exists(pronto) and '_titulo_modelo' not in pl:      # plano novo ganha as composições variadas; ajuste segue o estilo da versão anterior (projeto antigo continua no antigo até o editor trocar)
             if (anterior or {}).get('_titulo_modelo'): pl['_titulo_modelo'] = anterior['_titulo_modelo']
             elif not anterior: textos.aplicar_estilo(pl, meta.get('textos'), zlib.crc32(str(pid).encode()))
+        aplicar_pedido(pl, meta, n, zlib.crc32(str(pid).encode()), novo=not os.path.exists(pronto))
         pl['_gancho'] = {**(meta.get('gancho') or {}), 'frase': gancho_texto((meta.get('gancho') or {}).get('frase'))[0]}   # template e título EXATO (observação do editor não vira título)
         pl['correcoes'] = [c for c in pl.get('correcoes') or [] if grafia.get(int(c['palavra']) if str(c.get('palavra', '')).isdigit() else -1) != n]      # a palavra do editor manda sobre a grafia da IA
         pl['_broll_arquivos'] = [b['ai'] for b in brolls]
@@ -381,7 +421,7 @@ def preparar(p, etapa, sb, correcao=None):
     if meta.get('sfx'):                                   # efeitos sonoros automáticos ligados no projeto
         try:
             import biblioteca
-            pac['sfx'] = biblioteca.preparar_sfx(pasta, meta['sfx'])
+            pac['sfx'] = biblioteca.preparar_sfx(pasta, meta['sfx'], meta.get('sfx_vol'))
         except Exception as e:                            # sem Drive ou sem a pasta: o vídeo sai igual, sem os sons
             print('efeitos sonoros indisponíveis, segue sem eles:', e, flush=True); pac['sfx'] = None; pac['sfx_aviso'] = str(e)[:150]
     json.dump(pac, open(os.path.join(pasta, f"pacote_{pac['tipo']}_v{pac['n']}.json"), 'w'), ensure_ascii=False, indent=1)
@@ -414,7 +454,7 @@ def renderizar(pac, etapa, pasta=None):
         if (pac.get('vocabulario') or {}).get('sensiveis'):
             sobra = validacao.termos_na_tela(open(saida_txt + '.ass', encoding='utf-8').read(), pac['vocabulario'])
             verif.insert(-2, {'item': 'Sem nome de produto no texto', 'ok': not sobra, 'detalhe': 'legendas, destaques e título com termos genéricos' if not sobra else 'sobrou na tela: ' + ', '.join(sobra)})
-        return {'arquivos': [os.path.basename(previa)], 'dur': dur, 'verif': verif}
+        return {'arquivos': [os.path.basename(previa)], 'dur': dur, 'verif': verif, 'telas': dict(ESTADO_TELAS)}
     altura, nome = pac['altura'], pac['nome']
     etapa('Renderizando o final a partir dos originais', 8)
     fim = os.path.join(pasta, 'final'); os.makedirs(fim, exist_ok=True)
@@ -443,6 +483,26 @@ def renderizar(pac, etapa, pasta=None):
         if os.path.exists(x): os.remove(x)
     return {'arquivos': [os.path.relpath(zipf, pasta)], 'dur': dur, 'verif': verif}
 
+def gravar_telas(m, pid, n, telas):
+    """Legendas e sons com o tempo, pras etapas do app; só as duas últimas versões, pra não engordar o projeto."""
+    m[f'telas_v{n}'] = {**telas, 'arquivos': nomes_originais(m, _arquivos(pid, m))}
+    for k in [k for k in m if re.fullmatch(r'telas_v\d+', k) and int(k[7:]) < n - 1]: del m[k]
+
+def telas_prontas(pid, sb):
+    """Lista as frases da última prévia de um projeto feito antes das etapas do app: refaz só a conta dos tempos (sem vídeo e sem IA) e guarda."""
+    import vocabulario
+    proj = sb('GET', f'/rest/v1/projetos?id=eq.{pid}&select=*')[0]; m = proj.get('original_meta') or {}
+    n = sb('GET', f'/rest/v1/versoes?projeto_id=eq.{pid}&previa_path=not.is.null&select=numero&order=numero.desc&limit=1')[0]['numero']
+    if m.get(f'telas_v{n}'): return n, m[f'telas_v{n}']
+    pasta = os.path.join(TRAB, pid); arqs = _arquivos(pid, m)
+    pl = json.load(open(os.path.join(pasta, f'plano_v{n}.json'))); pal = [json.load(open(os.path.join(pasta, f'transcricao_{i:02d}.json'))) for i in range(1, len(arqs) + 1)]
+    dna = (sb('GET', f"/rest/v1/dna_ativo?cliente_id=eq.{proj['cliente_id']}&select=dna") or [{}])[0].get('dna') or {}
+    _, tokens, dur = montagem.pecas(pl, arqs, pal, pasta); vocab = vocabulario.carregar(proj['cliente_id'], dna)
+    telas = montar_textos(pl, tokens, dur, {}, pal, vocab)[2]
+    m = sb('GET', f'/rest/v1/projetos?id=eq.{pid}&select=original_meta')[0]['original_meta'] or {}        # relê: o app pode ter gravado algo nesse meio tempo
+    gravar_telas(m, pid, n, telas); sb('PATCH', f'/rest/v1/projetos?id=eq.{pid}', {'original_meta': m})
+    return n, m[f'telas_v{n}']
+
 def concluir(pac, res, sb, pasta=None, nota=None):
     """Grava o resultado no banco e no Storage (sempre no VPS). Mesmo efeito de antes da separação."""
     pid, n, cli_id = pac['projeto_id'], pac['n'], pac['cliente_id']; pasta = pasta or os.path.join(TRAB, pid)
@@ -459,6 +519,7 @@ def concluir(pac, res, sb, pasta=None, nota=None):
         m = sb('GET', f'/rest/v1/projetos?id=eq.{pid}&select=original_meta')[0]['original_meta'] or {}
         m.update({'andamento': None, 'progresso': None, 'dur': f"{round(res['dur'])} s", f'validacao_v{n}': res.get('verif')})
         if tl: m[f'timeline_v{n}'] = tl
+        if res.get('telas'): gravar_telas(m, pid, n, res['telas'])
         if pl.get('_marcas'): m[f'marcas_v{n}'] = pl['_marcas']
         if pl.get('usar_titulo'): m.update({'rotulo': pl['titulo'].get('rotulo'), 'pergunta': pl['titulo'].get('pergunta')})
         sb('PATCH', f'/rest/v1/projetos?id=eq.{pid}', {'original_meta': m})
