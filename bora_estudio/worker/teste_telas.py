@@ -62,6 +62,18 @@ def sb(met, url, corpo=None):
 n, T2 = motor.telas_prontas(pid, sb); gm = pat[0]['original_meta']
 ok('frases de projeto antigo saem iguais às do render', n == 5 and T2['legendas'] == T['legendas'] and T2['arquivos'] == ['A.mov'] and gm['outra'] == 1 and 'telas_v5' in gm and 'telas_v3' not in gm)
 
+# pela rota de verdade, como o app chama (um nome faltando no servidor só aparece aqui)
+for k_ in ('SUPABASE_URL', 'SUPABASE_SECRET', 'BORA_TOKEN'): os.environ.setdefault(k_, 'http://teste.invalid')
+import threading, urllib.error, urllib.parse, urllib.request, servidor
+servidor.TRAB = motor.TRAB; servidor.sb = sb; servidor.usuario_da_equipe = lambda auth: 'u' if auth == 'Bearer x' else None
+srv = servidor.ThreadingHTTPServer(('127.0.0.1', 0), servidor.H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+def pede(rota, auth='Bearer x'):
+    try: r = urllib.request.build_opener(urllib.request.ProxyHandler({})).open(urllib.request.Request(f'http://127.0.0.1:{srv.server_address[1]}{rota}', headers={'Authorization': auth}), timeout=60); return r.status, r.read()
+    except urllib.error.HTTPError as e: return e.code, e.read()
+c, b = pede(f'/telas?p={pid}'); ok('rota das frases responde', c == 200 and json.loads(b)['telas']['legendas'] == json.loads(json.dumps(T['legendas'])), f'{c} {b[:150]}'); ok('rota das frases exige login', pede(f'/telas?p={pid}', '')[0] == 401)
+c, b = pede(f'/trecho?p={pid}&a=A.mov&i=0.4&f=1.6'); open(P + '/tr.mp4', 'wb').write(b); du = montagem.duracao(P + '/tr.mp4') if c == 200 else 0
+ok('rota do trecho (Ouvir tudo) devolve o pedaço certo', c == 200 and 1.0 < float(du) < 1.5, f'{c} {du} {b[:120] if c != 200 else ""}'); srv.shutdown()
+
 # só legenda com som ligado: não quebra e não toca nada
 sn = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=3000:d=0.05', P + '/tic.wav'], check=True)
 pl2 = textos.aplicar_estilo(json.loads(json.dumps(pl)), 'nenhum'); pl2['_gancho'] = {'template': 'nenhum'}

@@ -657,7 +657,7 @@ class H(BaseHTTPRequestHandler):
             if not usuario_da_equipe(self.headers.get('Authorization')): return self._r(401, {'erro': 'login'})
             pid = urllib.parse.parse_qs(u.query).get('p', [''])[0]
             if not re.fullmatch(r'[\w-]+', pid): return self._r(400, {'erro': 'projeto'})
-            try: n, telas = motor.telas_prontas(pid, sb); return self._r(200, {'n': n, 'telas': telas})
+            try: import motor; n, telas = motor.telas_prontas(pid, sb); return self._r(200, {'n': n, 'telas': telas})
             except Exception as e: traceback.print_exc(); return self._r(502, {'erro': 'não consegui listar as frases: ' + str(e)[:150]})
         if u.path == '/trecho':                            # pedaço curto do ORIGINAL pra ouvir/ver na aprovação do roteiro (480p, cacheado)
             if not usuario_da_equipe(self.headers.get('Authorization')): return self._r(401, {'erro': 'login'})
