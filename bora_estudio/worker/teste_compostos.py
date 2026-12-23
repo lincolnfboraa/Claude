@@ -43,3 +43,19 @@ assert not set(d['estilo'] for d in textos.variar(textos.variar(ds), 'classico')
 longo = [mk(0, 'serifa', L(('uma frase de apoio comprida demais mesmo', 'pequena'), ('paralelepípedos gigantes', 'grande')))]; assert textos.variar(longo)[0]['estilo'] == 'serifa'      # não cabe: fica no antigo
 p = textos.aplicar_estilo({'destaques': ds}, 'manuscrito'); assert p['_titulo_modelo'] == 'manuscrito' and textos.aplicar_estilo({'destaques': ds}, 'classico')['_titulo_modelo'] == 'premium'
 print('ok variação')
+
+for f in ('Poppins Black', 'Inter Bold', 'DM Serif Display Italic'):      # espaço ótico: vãos parecidos, sem letra atropelando a outra
+    for w in ('a culpa não é da', 'queijo coalho', 'hipertensão', 'INCHAÇO', 'água de coco'):
+        e = textos.aperta(w, f); olho = [textos._vao(a, b, f)[1] + x for a, b, x in zip(w, w[1:], e) if ' ' not in (a, b)]; menor = [textos._vao(a, b, f)[0] + x for a, b, x in zip(w, w[1:], e) if ' ' not in (a, b)]
+        assert min(menor) >= 0.0019 and max(olho) - min(olho) < 0.09, (f, w, olho)
+r, n = roteiro(casos[1][1]); r.destaque({'estilo': 'empilhado', 'palavra_inicio': 0, 'palavra_fim': n - 1, 'linhas': casos[1][1]})
+def fixas(r): return [(e.split(',')[1], re.sub(r'\{[^}]*\}', '', e.split(',', 9)[9]), float(re.search(r'pos\([\d.]+,([\d.]+)', e).group(1))) for e in r.ev if '\\fad(0,' in e and not e.startswith('Dialogue: 0')]
+assert [x[1] for x in fixas(r)] == ['a', 'culpa', 'não', 'é', 'da', 'água de coco'], fixas(r)                      # palavra por palavra, na ordem da fala
+P = [p for p in r._monta('empilhado', 'a culpa não é da', 'água de coco', '', [0] * 5, 0, [], 0)]; cima = textos.desenho([p for p in P if p['txt'] in ('a', 'culpa')], -200, -700, 1500, 1500); baixo = textos.desenho([p for p in P if p['txt'] in ('não', 'é')], -200, -700, 1500, 1500)
+assert not (cima & baixo).any()                                              # o acento do é não some embaixo do p
+ys = {}                                                                      # movimento sem tranco: o passo só diminui
+for e in r.ev:
+    if e.startswith('Dialogue: 0') or not re.sub(r'\{[^}]*\}', '', e.split(',', 9)[9]) == 'da': continue
+    ys.setdefault(e.split(',')[1], float(re.search(r'pos\([\d.]+,([\d.]+)', e).group(1)))
+v = [ys[k] for k in sorted(ys)]; d = [b - a for a, b in zip(v, v[1:])]; assert len(v) >= 14 and all(x >= -0.2 for x in d) and max(d) < 26 and all(a >= b - 0.3 for a, b in zip(d, d[1:])), d
+print('ok encaixe das letras e movimento')

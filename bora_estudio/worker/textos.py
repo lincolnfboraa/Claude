@@ -2,8 +2,9 @@
 legenda minimal branca sem pontos, título T1b (rótulo + tema em serifa itálica + pergunta, mesma largura),
 frases de destaque empilhadas (Poppins pop, serifa itálica, lettering na sans pesada) e palavra solta.
 Entrada: tokens já no tempo do vídeo montado [{'tok','s','e','i'}] (i = índice da palavra no plano) e o plano da IA."""
-import os
-from PIL import ImageFont
+import os, unicodedata, warnings
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 
 FD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
 FONTES = {  # nome ASS -> (arquivo, fator libass, topo das maiúsculas, linha de base) em fração de fs
@@ -19,6 +20,7 @@ FONTES = {  # nome ASS -> (arquivo, fator libass, topo das maiúsculas, linha de
     'DM Serif Display': ('DMSerifDisplay-Regular.ttf', 0.727, 0.275, 0.7545),
     'DM Serif Display Italic': ('DMSerifDisplay-Italic.ttf', 0.725, 0.275, 0.7545),
     'MonteCarlo': ('MonteCarlo-Regular.ttf', 0.3245, 0.3475, 0.5834),
+    'Great Vibes': ('GreatVibes-Regular.ttf', 0.5616, 0.2, 0.661),
 }
 TAG = {'Poppins Bold': '\\fnPoppins\\b1', 'Inter Bold': '\\fnInter\\b1', 'DM Serif Display': '\\fnDM Serif Display\\b0\\i0', 'DM Serif Display Italic': '\\fnDM Serif Display\\b0\\i1'}
 _pil = {}
@@ -75,6 +77,56 @@ def cabe(txt, f, fs, alvo, aperto=0.0):
     """Maior corpo até fs com a linha dentro de `alvo` px; aperto = espaço entre letras em fração do corpo."""
     while fs > 40 and largura(txt, f, fs, aperto * fs) > alvo: fs -= 2
     return fs
+
+# ---- encaixe ótico: a distância é medida entre os desenhos das letras, não pelas tabelas da fonte ----
+_glifos = {}
+def _glifo(c, f):
+    """(avanço, borda esquerda por linha, borda direita por linha) da letra num corpo de 200 px; sem tinta na linha = nan."""
+    if (c, f) not in _glifos:
+        ft = _pil.setdefault((f, 200), ImageFont.truetype(os.path.join(FD, FONTES[f][0]), 200)); im = Image.new('L', (520, 420)); ImageDraw.Draw(im).text((110, 270), c, font=ft, fill=255, anchor='ls')
+        m = np.asarray(im) > 100; tem = m.any(1); e = np.where(tem, m.argmax(1) - 110.0, np.nan); d = np.where(tem, 520 - m[:, ::-1].argmax(1) - 110.0, np.nan)
+        _glifos[(c, f)] = (ft.getlength(c), e, d)
+    return _glifos[(c, f)]
+def _vizinha(v, fn, n=8):
+    """Borda mais saliente até n linhas acima ou abaixo (a letra redonda não pode entrar no vão da vizinha)."""
+    p = np.pad(v, n, constant_values=np.nan)
+    with warnings.catch_warnings(): warnings.simplefilter('ignore'); return fn(np.lib.stride_tricks.sliding_window_view(p, 2 * n + 1), axis=1)
+_pares = {}
+def _vao(a, b, f):
+    """Vão entre duas letras com espaço zero, em fração do corpo: (o menor, o que o olho vê)."""
+    if (a, b, f) not in _pares:
+        va, _, da = _glifo(a, f); _, eb, _ = _glifo(b, f); d = (va - _vizinha(da, np.nanmax)) + _vizinha(eb, np.nanmin); alt = slice(150, 272)          # faixa das minúsculas
+        menor = np.nanmin(d) if np.isfinite(d).any() else 0.0; olho = np.nanmean(np.where(np.isfinite(d[alt]), np.minimum(d[alt], menor + 36), menor + 36))
+        _pares[(a, b, f)] = (menor / 200, 0.55 * menor / 200 + 0.45 * olho / 200)
+    return _pares[(a, b, f)]
+def aperta(txt, f, vao=0.03, esp=0.17):
+    """Espaço depois de cada letra (fração do corpo desenhado) pra todos os vãos parecerem iguais: `vao` entre letras, `esp` entre palavras."""
+    out = []
+    for j, c in enumerate(txt):
+        if j == len(txt) - 1 or txt[j + 1] == ' ': out.append(0.0)
+        elif c == ' ': menor, _ = _vao(txt[j - 1], txt[j + 1], f); out.append(esp - menor - _glifo(' ', f)[0] / 200)
+        else: menor, olho = _vao(c, txt[j + 1], f); out.append(max(vao - olho, 0.002 - menor))
+    return out
+def canetas(p):
+    """Onde a caneta começa cada letra, em px a partir de p['x']."""
+    x, out = 0.0, []; q = FONTES[p['f']][1] * p['fs'] * p.get('ex', 1.0)
+    for c, s in zip(p['txt'], p['sps']): out.append(x); x += (_glifo(c, p['f'])[0] / 200 + s) * q
+    return out
+def desenho(ps, x0, y0, W, H, so_acima=False):
+    """Máscara (1/2 do tamanho) das peças na tela, pra encaixar uma na outra. so_acima: ignora o que desce da linha de base."""
+    m = Image.new('L', (W // 2, H // 2)); 
+    for p in ps:
+        q = FONTES[p['f']][1] * p['fs']; ft = ImageFont.truetype(os.path.join(FD, FONTES[p['f']][0]), q / 2); ex = p.get('ex', 1.0); im = Image.new('L', (int(W / 2 / ex) + 2, H // 2)); d = ImageDraw.Draw(im)
+        for c, x in zip(p['txt'], canetas(p)): d.text(((p['x'] - x0 + x) / 2 / ex, (p['y'] - y0) / 2), c, font=ft, fill=255, anchor='ls')
+        if so_acima: d.rectangle([0, (p['y'] - y0) / 2 + 2, im.width, im.height], fill=0)
+        m.paste(255, (0, 0), im.resize((W // 2, H // 2), Image.BILINEAR))
+    return np.asarray(m) > 110
+def desce_ate(cima, p, folga, lado=6, **k):
+    """y da linha de base de p pra ela encostar nas peças de cima: o menor vão vertical entre os desenhos fica igual a `folga` px (negativo = sobrepõe)."""
+    a, b = desenho(cima, -200, -700, 1500, 1500), desenho([{**p, 'y': 0}], -200, -700, 1500, 1500, **k); n = b.shape[0]
+    fa = np.where(a.any(0), n - a[::-1].argmax(0), -9999.0); tb = np.where(b.any(0), b.argmax(0), 9999.0)
+    fa = np.lib.stride_tricks.sliding_window_view(np.pad(fa, lado, constant_values=-9999), 2 * lado + 1).max(1)
+    return float((fa - tb).max() * 2 + folga)
 
 # Composições tiradas das referências do editor (dez/2026): fontes misturadas, linhas encostando uma na outra e cada palavra com a sua entrada.
 COMPOSTOS = ('cascata', 'empilhado', 'manuscrito', 'foco')
@@ -226,7 +278,7 @@ class Roteiro:
         self.dlg(layer, t0, t1, 'K', f"{{\\an7\\pos({x['x']:.1f},{topo:.1f})\\fad(0,{sai}){TAG.get(x['f'], chr(92) + 'fn' + x['f'] + chr(92) + 'b0')}\\fs{x['fs']}\\fsp{x['sp']:.1f}\\c{x['cor']}\\bord0\\shad0{tag}}}{corpo or x['txt']}")
 
     def _nuvem(self, x, t0, t1, forca=1.0, entra=200):
-        self.sombra_solta(t0, t1, x['txt'], TAG.get(x['f'], '\\fn' + x['f'] + '\\b0'), x['fs'], round(x['sp'], 1), 7, x['x'], x['y'] - FONTES[x['f']][3] * x['fs'], forca, entra, SUAVE_SAI, corpo=x['fs'] * 0.5 if x['f'] == 'MonteCarlo' else None)
+        self.sombra_solta(t0, t1, x['txt'], TAG.get(x['f'], '\\fn' + x['f'] + '\\b0'), x['fs'], round(x['sp'], 1), 7, x['x'], x['y'] - FONTES[x['f']][3] * x['fs'], forca, entra, SUAVE_SAI, corpo=x['fs'] * {'MonteCarlo': 0.5, 'Great Vibes': 0.8}[x['f']] if x['f'] in ('MonteCarlo', 'Great Vibes') else None)
 
     def _entra(self, x, t0, t1, dy=0, q=9, blur=10, layer=3, some=None):
         """Entrada com freio: quadro a quadro a linha chega (de cima se dy < 0), saindo do desfoque. Um evento por quadro do vídeo, porque o \\move do ASS só anda em velocidade constante."""
@@ -238,15 +290,52 @@ class Roteiro:
             self.dlg(layer, t + k / QPS, t + (k + 1) / QPS, 'K', f"{{\\an7\\pos({x['x']:.1f},{topo(dy * (1 - r)):.1f}){tag}\\1a&H{a:02X}&\\blur{blur * (1 - r):.1f}}}{x['txt']}")
         self._peca(x, t + q / QPS, t1, some or '', layer=layer)
 
+    # as duas composições com encaixe ótico (empilhado e manuscrito): cada peça tem 'sps' (espaço de cada letra) em vez de 'sp'
+    def _estilo(self, p):
+        return f"{TAG.get(p['f'], chr(92) + 'fn' + p['f'] + chr(92) + 'b0')}\\fs{p['fs']}\\fscx{100 * p.get('ex', 1.0):.1f}\\c{p['cor']}\\bord0\\shad0"
+    @staticmethod
+    def _letras(p):
+        q = FONTES[p['f']][1] * p['fs']; return ''.join(f"{{\\fsp{e * q:.2f}}}{c}" for c, e in zip(p['txt'], p['sps']))
+    def _grade(self, t0): return (round((t0 + self._desloca) * QPS) - 0.5) / QPS - self._desloca      # meio quadro antes do quadro: nenhum repete a posição do anterior
+    def _fixo(self, p, t0, t1, layer):
+        self.dlg(layer, t0, t1, 'K', f"{{\\an7\\pos({p['x']:.1f},{p['y'] - FONTES[p['f']][3] * p['fs']:.1f})\\fad(0,{SUAVE_SAI}){self._estilo(p)}}}{self._letras(p)}")
+    def _borrao(self, p, t, x0, y0, x1, y1, op, layer, corpo):
+        """Um quadro em movimento: cópias entre a posição do quadro anterior e a de agora, como o borrão de uma câmera (sem ele, a 30 quadros por segundo, a letra anda aos trancos)."""
+        passo = ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5 * 0.6; n = max(1, min(6, int(passo / 4) + 1)); a = 1 - (1 - min(op, 0.985)) ** (1 / n)
+        for j in range(n):
+            u = 1 - 0.6 * (j / n); self.dlg(layer, t, t + 1 / QPS, 'K', f"{{\\an7\\pos({x0 + (x1 - x0) * u:.1f},{y0 + (y1 - y0) * u:.1f}){self._estilo(p)}\\1a&H{int(255 * (1 - a)):02X}&}}{corpo}")
+    def _chega(self, p, t0, t1, dx=0, dy=-130, q=16, layer=3):
+        """Palavra inteira deslizando até o lugar, devagar e freando, da transparência pro sólido (ritmo medido na referência: ~0,55 s)."""
+        t = self._grade(t0); y = p['y'] - FONTES[p['f']][3] * p['fs']; falta = lambda k: (1 - min(1.0, max(0.0, k / q))) ** 2.4; corpo = self._letras(p)
+        for k in range(1, q):
+            a, b = falta(k - 1), falta(k); self._borrao(p, t + (k - 1) / QPS, p['x'] + dx * a, y + dy * a, p['x'] + dx * b, y + dy * b, min(1.0, (k / (q * 0.62)) ** 1.2), layer, corpo)
+        self._fixo(p, t + (q - 1) / QPS, t1, layer)
+    def _onda(self, p, t0, t1, dy=60, q=13, passo=0.75, layer=3):
+        """Letra por letra subindo em onda, da esquerda pra direita: cada uma começa `passo` quadro depois da vizinha."""
+        t = self._grade(t0); y = p['y'] - FONTES[p['f']][3] * p['fs']; falta = lambda k: (1 - min(1.0, max(0.0, k / q))) ** 2.6
+        for j, (c, x) in enumerate(zip(p['txt'], canetas(p))):
+            if c == ' ': continue
+            l = {**p, 'txt': c, 'sps': [0.0], 'x': p['x'] + x}; ini = int(j * passo); fr = j * passo - ini; n = q + 1
+            for k in range(1, n):
+                a, b = falta(k - 1 - fr), falta(k - fr); op = min(1.0, max(0.0, (k - fr) / (q * 0.5)))
+                if op > 0: self._borrao(l, t + (ini + k - 1) / QPS, l['x'], y + dy * a, l['x'], y + dy * b, op, layer, c)
+            self._fixo(l, t + (ini + n - 1) / QPS, t1, layer)
+    def _pena(self, x, t0, t1, dura, layer=4):
+        """Letra de mão sendo escrita: a janela corre da esquerda pra direita com a borda esfumada (sem corte reto no meio da letra)."""
+        topo = x['y'] - FONTES[x['f']][3] * x['fs']; bb = tinta(x['txt'], x['f'], x['fs'], x['sp']); H = self.tela['H']; t = self._grade(t0); q = max(6, round(dura * QPS))
+        larg = 0.55 * FONTES[x['f']][1] * x['fs']; m = 7; e0, e1 = x['x'] + bb[0] - 20, x['x'] + bb[2] + 24; b = f"\\bord{x['traco'] * x['fs']:.1f}\\3c{x['cor']}" if x.get('traco') else '\\bord0'
+        tag = f"\\an7\\pos({x['x']:.1f},{topo:.1f}){TAG.get(x['f'], chr(92) + 'fn' + x['f'] + chr(92) + 'b0')}\\fs{x['fs']}\\fsp{x['sp']:.1f}\\c{x['cor']}{b}\\shad0"
+        for k in range(1, q):
+            u = k / q; u = u * u * (3 - 2 * u) * 0.35 + u * 0.65; ponta = e0 + (e1 - e0 + larg) * u; cort = [round(ponta - larg * j / m) for j in range(m + 1)]       # cort[0] = ponta transparente
+            faixas = [(cort[j + 1], cort[j], (j + 0.5) / m) for j in range(m)] + [(round(e0) - 60, cort[m], 1.0)]
+            for a, c, op in faixas:
+                if c > e0: self.dlg(layer, t + (k - 1) / QPS, t + k / QPS, 'K', f"{{{tag}\\clip({max(0, a)},0,{max(0, c)},{H})\\alpha&H{int(255 * (1 - op)):02X}&}}{x['txt']}")
+        self.dlg(layer, t + (q - 1) / QPS, t1, 'K', f"{{{tag}\\fad(0,{SUAVE_SAI})}}{x['txt']}")
+
     def _varre(self, x, t0, t1, layer=3, extra='', passo=32):
         """Letra por letra, com a transparência correndo da esquerda pra direita. O alfa final alterna 00/01 pra o libass não juntar os pedaços (daria um tranco)."""
         corpo = ''.join(f"{{\\1a&HFF&\\t({j * passo},{j * passo + 230},\\1a&H{j % 2:02X}&)}}{c}" for j, c in enumerate(x['txt']))
         self._peca(x, t0, t1, extra, corpo, layer)
-
-    def _escreve(self, x, t0, t1, dura, layer=4):
-        """Letra cursiva sendo escrita: uma janela que abre da esquerda pra direita, sem quebrar as ligações entre as letras."""
-        a, c = x['x'] - 40, x['x'] + tinta(x['txt'], x['f'], x['fs'], x['sp'])[2] + 60; H = self.tela['H']
-        self._peca(x, t0, t1, f"\\bord{x['fs'] * 0.0065:.1f}\\3c{x['cor']}\\clip({a:.0f},0,{a:.0f},{H})\\t(0,{int(dura * 1000)},\\clip({a:.0f},0,{c:.0f},{H}))", layer=layer)
 
     def composto(self, d, t0, t1):
         a, g, b = partes_destaque(d); i0, i1 = d['palavra_inicio'], d['palavra_fim']; est = d['estilo']; W = 860
@@ -256,12 +345,24 @@ class Roteiro:
         ta, tg, tb = tp[:na], tp[na], tp[na + ng:]
         self._pinta(self._monta(est, a, g, b, ta, tg, tb, t0, W), t0, t1, base=self.tela['fundo'], foco=(tg, a) if est == 'foco' and a else None)
 
+    @staticmethod
+    def _caixa(p):
+        """Caixa da tinta da peça, contada de (x, y) dela."""
+        if 'sps' not in p or p['f'] == 'Great Vibes': return tinta(p['txt'], p['f'], p['fs'], p.get('sp', 0.0))
+        bb = tinta(p['txt'], p['f'], p['fs']); q = FONTES[p['f']][1] * p['fs'] * p.get('ex', 1.0) / 200
+        return float(np.nanmin(_glifo(p['txt'][0], p['f'])[1]) * q), bb[1], float(canetas(p)[-1] + np.nanmax(_glifo(p['txt'][-1], p['f'])[2]) * q), bb[3]
+    @staticmethod
+    def _pousa(k, p):
+        """Quanto a frase escrita à mão sobe pra pousar na palavra pesada: a linha de base encosta no desenho de baixo; as pernas do f, g, ç e p entram por cima dele."""
+        A = desenho([{**p, 'y': 0.0}], -200, -700, 1500, 1500, so_acima=True); B = desenho([{**k, 'y': 0.0}], -200, -700, 1500, 1500); n = A.shape[0]
+        f = np.where(A.any(0), n - A[::-1].argmax(0), -9999.0); t = np.where(B.any(0), B.argmax(0), 9999.0); return float((f - t).max() * 2 - 0.035 * k['fs'])
+
     def _monta(self, est, a, g, b, ta, tg, tb, t0, W=860):
         """Linhas da composição, com a base da primeira em y=0. Quem chama centraliza e pinta."""
         P = []
         def linha(txt, f, fs, aperto, cor, x, y, t, modo, layer=3): P.append({'txt': txt, 'f': f, 'fs': fs, 'sp': aperto * fs, 'cor': cor, 'x': x, 'y': y, 't': t, 'modo': modo, 'layer': layer}); return P[-1]
-        cx_ = lambda p: tinta(p['txt'], p['f'], p['fs'], p['sp'])
-        SANS, SERIFA, ITAL, MAO, PESO = 'Inter Bold', 'DM Serif Display', 'DM Serif Display Italic', 'MonteCarlo', 'Poppins Black'
+        cx_ = self._caixa
+        SANS, SERIFA, ITAL, MAO, PESO, PENA = 'Inter Bold', 'DM Serif Display', 'DM Serif Display Italic', 'MonteCarlo', 'Poppins Black', 'Great Vibes'
         # abaixo(p, txt, f, fs, sobe): linha de base que deixa o topo da nova linha `sobe` px dentro do fundo da anterior
         abaixo = lambda p, txt, f, fs, folga: p['y'] + max(0, min(cx_(p)[3], 0.05 * p['fs'])) - tinta(txt, f, fs)[1] + folga
         if est == 'cascata':                              # sans pesada, serifa alta na cor e manuscrita, em escada
@@ -273,24 +374,43 @@ class Roteiro:
             if b:
                 fs = cabe(b, MAO, 520, 620); w = cx_(k)[2]
                 linha(b, MAO, fs, 0, self.BR, x + max(60, w - largura(b, MAO, fs) * 0.72), abaixo(k, b, MAO, fs, 0), tb[0], 'escreve', 4)
-        elif est == 'empilhado':                          # bloco de sans preta colado, última palavrinha grande ao lado e a principal em itálica na cor
-            pal = a.split(); lado = pal.pop() if len(pal) >= 3 and len(pal[-1]) <= 3 else ''
-            lin = min(([' '.join(pal[:m]), ' '.join(pal[m:])] for m in range(1, len(pal))), key=lambda l: max(map(len, l))) if len(pal) > 1 else pal
-            fs = min(cabe(l, PESO, 190, 560 if lado else 780, -0.035) for l in lin); alto = -tinta('x', PESO, fs)[1]; y = 0; q = 0
-            for l in lin:
-                linha(l, PESO, fs, -0.035, self.BR, 0, y, ta[q], 'cai'); q += len(l.split()); y += alto * 1.5
-            y -= alto * 1.5; larg = max(cx_(p)[2] for p in P)
-            if lado:
-                fl = cabe(lado, PESO, int(fs * 1.9), 300, -0.045); linha(lado, PESO, fl, -0.045, self.BR, larg + 14, y, ta[-1], 'cai'); larg += 14 + cx_(P[-1])[2]
-            fk = cabe(g, ITAL, 360, max(620, min(W, larg * 1.12)), -0.02); k = linha(g, ITAL, fk, -0.02, self.DEST, 0, 0, tg, 'cai', 4)
-            k['x'] = (larg - cx_(k)[2]) / 2; k['y'] = abaixo({**P[len(lin) - 1]}, g, ITAL, fk, 6)
-            if b: fb = cabe(b, PESO, 130, 560, -0.035); linha(b, PESO, fb, -0.035, self.BR, k['x'] + cx_(k)[2] - largura(b, PESO, fb, -0.035 * fb), abaixo(k, b, PESO, fb, 16), tb[0], 'cai')
-        elif est == 'manuscrito':                         # frase escrita à mão por cima da palavra pesada na cor
-            fs = cabe(g, SANS, 330, W, -0.065); k = linha(g, SANS, fs, -0.065, self.DEST, 0, 0, tg if not a else min(tg, t0 + 0.35), 'surge'); w = cx_(k)[2]; topo = cx_(k)[1]
+        elif est == 'empilhado':                          # bloco de sans preta encaixado letra a letra, última palavrinha grande ao lado e a principal em itálica na cor
+            pal = a.split(); q = list(ta); lado = pal.pop() if len(pal) >= 3 and len(pal[-1]) <= 3 else ''; tl = ta[-1]
+            def bloco(txt, f, fs, cor, t, modo, layer, ex=1.0, vao=0.03, esp=0.17): return {'txt': txt, 'f': f, 'fs': fs, 'sps': aperta(txt, f, vao, esp), 'ex': ex, 'cor': cor, 'x': 0.0, 'y': 0.0, 't': t, 'modo': modo, 'layer': layer}
+            def ate(p, alvo): p['fs'] = min(p['fs'], int(p['fs'] * alvo / self._caixa(p)[2])); return p
+            opc = [pal] if len(pal) == 1 or len(' '.join(pal)) <= 9 else None
+            lin = [' '.join(pal)] if opc else None
+            if not lin:                                   # duas linhas: a quebra e o recuo que deixam o bloco mais fechado
+                melhor = None
+                for m in range(1, len(pal)):
+                    p, u = bloco(' '.join(pal[:m]), PESO, 190, self.BR, 0, '', 3), bloco(' '.join(pal[m:]), PESO, 190, self.BR, 0, '', 3); alvo = 540 if lado else 760
+                    p['fs'] = u['fs'] = min(ate(dict(p), alvo)['fs'], ate(dict(u), alvo)['fs']); sobra = self._caixa(p)[2] - self._caixa(u)[2]
+                    for dx in sorted({0.0, sobra, *(sobra * z / 8 for z in range(9))}, key=abs) if sobra > 0 else (0.0, sobra):
+                        a_, b_ = ({**p, 'x': -dx}, {**u, 'x': 0.0}) if dx < 0 else (p, {**u, 'x': dx}); y = desce_ate([a_], b_, 0.022 * p['fs'])
+                        nota = y / p['fs'] + abs(sobra) / 900 + (0 if dx in (0.0, sobra) else 0.03) + (0.01 if dx else 0)
+                        if melhor is None or nota < melhor[0]: melhor = (nota, a_, {**b_, 'y': y})
+                lin = melhor[1:]
+            else: lin = [ate(bloco(lin[0], PESO, 210, self.BR, 0, '', 3), 560 if lado else 700)]
+            for n_, l in enumerate(lin):                  # cada palavra é uma peça: entra sozinha, na hora em que é falada, por trás da linha de cima
+                xs = canetas(l); c0 = 0
+                for w in l['txt'].split(): k_ = l['txt'].index(w, c0); c0 = k_ + len(w); P.append({**l, 'txt': w, 'sps': l['sps'][k_:k_ + len(w)], 'x': l['x'] + xs[k_], 't': q.pop(0), 'modo': 'chega', 'layer': 3 - n_})
+            bl = list(P)
+            if lado:                                      # mesma altura do bloco, do alto da primeira linha até a base da última
+                topo = min(p['y'] + self._caixa(p)[1] for p in bl); base = lin[-1]['y']; p = bloco(lado, PESO, 100, self.BR, tl, 'chega', 3); p['fs'] = int(min(100 * (base - topo) / -self._caixa(p)[1], 420)); p['y'] = base
+                A = desenho(bl, -200, -700, 1500, 1500); B = desenho([{**p, 'x': 0.0}], -200, -700, 1500, 1500); L_ = np.where(A.any(1), 750 - A[:, ::-1].argmax(1), -9999); R_ = np.where(B.any(1), B.argmax(1), 9999)
+                p['x'] = float((np.lib.stride_tricks.sliding_window_view(np.pad(L_, 8, constant_values=-9999), 17).max(1) - R_).max() * 2 + 0.05 * p['fs']); P.append(p); bl.append(p)
+            e0 = min(p['x'] for p in bl); e1 = max(p['x'] + self._caixa(p)[2] for p in bl)
+            k = ate(bloco(g, ITAL, 420, self.DEST, tg, 'chega', 5, ex=0.9, vao=0.02, esp=0.15), max(640, min(900, (e1 - e0) * 1.16))); c = self._caixa(k); k['x'] = (e0 + e1 - c[0] - c[2]) / 2; k['y'] = desce_ate(bl, k, (0.012 if any(unicodedata.normalize('NFD', c_)[1:] for c_ in g if c_ not in 'çÇ') else -0.05) * k['fs']); P.append(k)      # haste pode morder a linha de cima; acento não
+            if b: p = ate(bloco(b, PESO, 130, self.BR, tb[0], 'chega', 3), 560); c = self._caixa(p); p['x'] = k['x'] + self._caixa(k)[2] - c[2]; p['y'] = desce_ate([k], p, 0.03 * p['fs']); P.append(p)
+        elif est == 'manuscrito':                         # frase escrita à mão pousada em cima da palavra pesada na cor
+            k = {'txt': g, 'f': SANS, 'fs': 340, 'sps': aperta(g, SANS, 0.045, 0.18), 'cor': self.DEST, 'x': 0.0, 'y': 0.0, 't': tg if not a else max(t0 + 0.25, tg - 0.08), 'modo': 'onda', 'layer': 3}
+            k['fs'] = min(340, int(340 * W / self._caixa(k)[2])); P.append(k); w = self._caixa(k)[2]; corpo = FONTES[SANS][1] * k['fs']
+            def mao(txt, alvo, t, dura): fm = cabe(txt, PENA, int(1.15 * corpo / FONTES[PENA][1]), alvo); return {'txt': txt, 'f': PENA, 'fs': fm, 'sp': 0.0, 'sps': [0.0] * len(txt), 'cor': self.BR, 'x': 0.0, 'y': 0.0, 't': t, 'modo': 'pena', 'layer': 5, 'dura': dura}
             if a:
-                fm = cabe(a, MAO, 560, max(560, w * 0.96)); p = linha(a, MAO, fm, 0, self.BR, 0, 0, t0, 'escreve', 4); p['x'] = max(-20, (w - cx_(p)[2]) * 0.3); p['y'] = topo - cx_(p)[3] + 0.09 * fs
+                p = mao(a, max(430, w * 0.92), t0, min(1.1, max(0.5, ta[-1] + 0.22 - t0))); c = tinta(a, PENA, p['fs']); p['x'] = -c[0] + (w - (c[2] - c[0])) * 0.16
+                p['y'] = -self._pousa(k, p); P.append(p)
             if b:
-                fm = cabe(b, MAO, 520, max(520, w * 0.8)); p = linha(b, MAO, fm, 0, self.BR, 0, 0, tb[0], 'escreve', 4); p['x'] = w - cx_(p)[2] + 20; p['y'] = max(cx_(k)[3] * 0.4, 0) - cx_(p)[1] + 2
+                p = mao(b, max(430, w * 0.8), tb[0], min(0.9, max(0.45, 0.06 * len(b)))); c = tinta(b, PENA, p['fs']); p['x'] = w - c[2] + 10; p['y'] = desce_ate([k], p, -0.03 * k['fs']); P.append(p)
         else:                                             # foco: a frase varre letra a letra, a principal sobe na cor e a primeira perde o foco
             if a: fs = cabe(a, SANS, 190, W, -0.05); p = linha(a, SANS, fs, -0.05, self.BR, 0, 0, ta[0], 'varre')
             fk = cabe(g, ITAL if a else SANS, 330, W, -0.02 if a else -0.05); k = linha(g, ITAL if a else SANS, fk, -0.02 if a else -0.05, self.DEST, 0, 0, tg, 'sobe' if a else 'varre', 4)
@@ -299,16 +419,18 @@ class Roteiro:
 
     def _pinta(self, P, t0, t1, base=None, topo=None, foco=None):
         """Centraliza a composição, assenta (pela base ou pelo topo) e desenha cada linha com a entrada dela."""
-        cxs = [tinta(p['txt'], p['f'], p['fs'], p['sp']) for p in P]; e0 = min(p['x'] + c[0] for p, c in zip(P, cxs)); e1 = max(p['x'] + c[2] for p, c in zip(P, cxs)); f = max(p['y'] + c[3] for p, c in zip(P, cxs))
+        cxs = [self._caixa(p) for p in P]; e0 = min(p['x'] + c[0] for p, c in zip(P, cxs)); e1 = max(p['x'] + c[2] for p, c in zip(P, cxs)); f = max(p['y'] + c[3] for p, c in zip(P, cxs))
         z = min(1.0, 900 / max(1.0, e1 - e0)); c0 = min(p['y'] + c[1] for p, c in zip(P, cxs)); base = base if base is not None else topo + (f - c0) * z             # nunca encosta na borda: a composição inteira encolhe junto
-        for p in P: p.update(fs=round(p['fs'] * z, 1), sp=p['sp'] * z, x=self.cx + (p['x'] - (e0 + e1) / 2) * z, y=base + (p['y'] - f) * z)
+        for p in P: p.update(fs=round(p['fs'] * z, 1), sp=p.get('sp', 0.0) * z, x=self.cx + (p['x'] - (e0 + e1) / 2) * z, y=base + (p['y'] - f) * z)
         for p in P:
-            t = max(t0, p['t']); m = p['modo']; devagar = m in ('escreve', 'varre')
-            self._nuvem(p, t + (0.12 if devagar else 0), t1, 1.3 if p['f'] == 'MonteCarlo' else 1.0, entra=520 if devagar else 200)      # a sombra não pode chegar antes das letras
-            if m == 'cai': self._entra(p, t, t1, dy=-150, blur=9, layer=p['layer'])
+            m = p['modo']; t = max(t0, p['t'] - (0.1 if m == 'chega' else 0)); devagar = m in ('escreve', 'varre', 'pena', 'onda', 'chega')
+            if 'sps' in p and p['f'] != 'Great Vibes': self.sombra_solta(t + 0.1, t1, self._letras(p), TAG.get(p['f'], '\\fn' + p['f'] + '\\b0') + f"\\fscx{100 * p.get('ex', 1.0):.1f}", p['fs'], 0, 7, p['x'], p['y'] - FONTES[p['f']][3] * p['fs'], 0.8, 420, SUAVE_SAI)
+            else: self._nuvem(p, t + (0.12 if devagar else 0), t1, 1.3 if p['f'] in ('MonteCarlo', 'Great Vibes') else 1.0, entra=320 if m == 'pena' else 520 if devagar else 200)      # a sombra não pode chegar antes das letras
+            if m == 'chega': self._chega(p, t, t1, layer=p['layer'])
+            elif m == 'onda': self._onda(p, t, t1, layer=p['layer'], passo=min(1.0, 11 / max(1, len(p['txt']))))
+            elif m == 'pena': self._pena(p, t, t1, p['dura'], layer=p['layer'])
             elif m == 'sobe': self._entra(p, t, t1, dy=70, blur=12, layer=p['layer'])
-            elif m == 'surge': self._entra(p, t, t1, dy=0, q=5, blur=14, layer=p['layer'])
-            elif m == 'escreve': self._escreve(p, t, t1, min(0.75, max(0.3, 0.055 * len(p['txt']))), layer=p['layer'])
+            elif m == 'escreve': self._pena({**p, 'traco': 0.0065}, t, t1, min(0.75, max(0.3, 0.055 * len(p['txt']))), layer=p['layer'])
             elif m == 'varre':
                 some = ''
                 if foco and p['txt'] == foco[1] and t1 - foco[0] > 1.0: ini = int(max(0, foco[0] - t + 0.55) * 1000); some = f"\\t({ini},{ini + 260},\\blur9)"
@@ -406,7 +528,7 @@ class Roteiro:
         if b:
             f = 'Poppins SemiBold'; fs = 92
             while fs > 56 and not self._equilibra(b, f, fs, 820, 2): fs -= 4
-            q = [(p, tinta(p['txt'], p['f'], p['fs'], p['sp'])) for p in P]; e0 = min(p['x'] + c[0] for p, c in q); e1 = max(p['x'] + c[2] for p, c in q); y = max(p['y'] + c[3] for p, c in q)
+            q = [(p, self._caixa(p)) for p in P]; e0 = min(p['x'] + c[0] for p, c in q); e1 = max(p['x'] + c[2] for p, c in q); y = max(p['y'] + c[3] for p, c in q)
             for k, l in enumerate(self._equilibra(b, f, fs, 820, 2) or self._quebra(b, f, fs, 820)):
                 y += (24 if k == 0 else 0) + (-tinta('Áp', f, fs)[1] if k == 0 else fs * 0.66)
                 P.append({'txt': l, 'f': f, 'fs': fs, 'sp': -1.0, 'cor': self.BR, 'x': (e0 + e1 - largura(l, f, fs, -1)) / 2, 'y': y, 't': 0.6 + 0.12 * k, 'modo': 'sobe', 'layer': 3})
