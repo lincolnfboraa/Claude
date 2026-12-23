@@ -208,9 +208,18 @@ def acer_ligado():
     # parado, o worker pede trabalho a cada 5 s; renderizando, dá sinal a cada 60 s (batida): 90 s cobre os dois sem alarme falso
     return any(time.time() - t < 90 for t in VISTO.values())
 
+def acer_no_4k(so_rodando=False):
+    """O computador de render faz um trabalho por vez e um 4K leva perto de 1 h: com ele num 4K (ou com um 4K já na vez), os outros vídeos vão pelo VPS.
+    4K no fim (conferindo ou enviando) não conta: ele libera em 1 ou 2 min. Sem conseguir consultar, segue como se estivesse livre."""
+    try:
+        js = sb('GET', '/rest/v1/render_trabalhos?tipo=eq.final&status=' + ('eq.renderizando' if so_rodando else 'in.(pendente,renderizando)') + '&select=status,etapas') or []
+        return any(j['status'] == 'pendente' or max([e.get('pct') or 0 for e in j.get('etapas') or []] or [0]) < 96 for j in js)
+    except Exception as e: print('ver se o render está no 4K:', str(e)[:100], flush=True); return False
+
 def _esperar_externo(pac):
     """Manda um trabalho de prévia (transcrição ou render) pro computador de render e espera.
-    Devolve o resultado, ou None se ele desligar, sumir ou falhar (aí o VPS faz)."""
+    Devolve o resultado, ou None se ele desligar, sumir, falhar ou estiver ocupado com um 4K (aí o VPS faz)."""
+    if acer_no_4k(): return None
     try:
         job = sb('POST', '/rest/v1/render_trabalhos', {'projeto_id': pac['projeto_id'], 'versao_id': pac['versao_id'], 'tipo': 'previa',
                                                        'altura': pac['altura'], 'pacote': pac})[0]
@@ -218,7 +227,7 @@ def _esperar_externo(pac):
         if e.code != 409: raise
         job = sb('GET', f"/rest/v1/render_trabalhos?versao_id=eq.{pac['versao_id']}&tipo=eq.previa&status=in.(pendente,renderizando)&select=*")[0]
         if job['status'] == 'pendente': fila_patch(job['id'], {'pacote': pac})
-    jid, desde = job['id'], time.time()
+    jid, desde, visto = job['id'], time.time(), time.time()
     while True:
         time.sleep(4)
         j = fila_get(jid) or {}; st = j.get('status')
@@ -228,6 +237,9 @@ def _esperar_externo(pac):
             print('prévia externa:', st, j.get('erro'), '| o VPS faz', flush=True); return None
         if st == 'pendente' and not acer_ligado() and time.time() - desde > 60:
             if fila_patch(jid, {'status': 'cancelado', 'erro': 'computador de render desligado'}, '&status=eq.pendente'): return None
+        if st == 'pendente' and time.time() - visto > 15:      # um 4K passou na frente enquanto este esperava: não fica preso atrás dele
+            visto = time.time()
+            if acer_no_4k(so_rodando=True) and fila_patch(jid, {'status': 'cancelado', 'erro': 'computador de render ocupado com um 4K: o VPS faz'}, '&status=eq.pendente'): return None
         if st == 'renderizando' and time.time() - _iso_seg(j.get('batida')) > 150:
             if fila_patch(jid, {'status': 'cancelado', 'erro': 'computador de render sem sinal'}, '&status=eq.renderizando'): return None
 
@@ -242,22 +254,24 @@ def registrar_motor(pid, chave, dados):
     except Exception as e: print('registrar motor:', e, flush=True)
 
 def previa_externa(p, et):
-    """Transcrição e prévia no computador de render; a IA (plano) continua no VPS. Se ele sumir no meio, o VPS termina."""
+    """Transcrição e prévia no computador de render; a IA (plano) continua no VPS. Se ele sumir no meio, o VPS termina.
+    Ocupado com um 4K: o VPS transcreve, e na hora da prévia olha de novo (se o 4K já acabou, a prévia vai pro computador de render, que é mais rápido)."""
     import motor
     t0 = time.time(); quem_t = 'já transcrito'
     pac_t = motor.pacote_transcricao(p, sb)
     if pac_t:
-        et('Transcrevendo no computador de render', 6)
+        et('Na fila do Acer pra transcrever', 6)       # quando ele pega, o texto muda sozinho pra etapa de verdade
         res = _esperar_externo(pac_t)
-        if res is None: return False                   # o VPS transcreve e faz tudo
-        quem_t = _nome(ULT_WORKER[0])
+        if res is not None: quem_t = _nome(ULT_WORKER[0])
+        elif acer_no_4k(): quem_t = 'VPS'; et('O Acer está num 4K: transcrevendo no VPS', 6)      # o preparar() transcreve o que falta
+        else: return False                             # desligou ou falhou: o VPS transcreve e faz tudo
     pac = motor.preparar(p, et, sb)                    # transcrições já prontas: só a IA monta o plano
     quem = ['']
     def render(pc):
-        et('Montando a prévia no computador de render', 40)
+        et('Na fila do Acer pra montar a prévia', 40)
         r = _esperar_externo(pc); quem[0] = _nome(ULT_WORKER[0])
         if r is None:
-            et('Computador de render saiu: o VPS termina a prévia', 40)
+            et('O Acer está num 4K: montando a prévia no VPS' if acer_no_4k() else 'Computador de render saiu: o VPS termina a prévia', 40)
             r = motor.renderizar(pc, et); quem[0] = 'VPS'
         return r
     motor.revisar_e_concluir(p, pac, render(pac), et, sb, render); quem_p = quem[0]

@@ -24,7 +24,7 @@ Documento pra continuar o trabalho numa nova conversa ou projeto. Ler junto com 
   Docker Desktop + container `bora-render` (`C:\bora\Claude-claude-upbeat-tesla-qu1g6k\bora_estudio\worker`). Liga sozinho com o Docker.
   Pra precisar de virtualização foi preciso: WSL, `VirtualMachinePlatform`, `bcdedit /set "{current}" hypervisorlaunchtype auto` e reinícios.
   Atualizar o código do Acer: baixar o zip do GitHub (comando em GUIA_RENDER_EXTERNO.md) e rodar `instalar_worker.ps1`.
-- **Regra de render:** Acer ligado faz transcrição, prévia e 4K; IA (plano) sempre na VPS. Acer desligado: a VPS faz tudo
+- **Regra de render:** Acer ligado faz transcrição, prévia e 4K, um trabalho por vez (durante um 4K, os outros vídeos vão pela VPS); IA (plano) sempre na VPS. Acer desligado: a VPS faz tudo
   (prévia cai pra VPS em 1 min; 4K pendente cai pra VPS em 10 min). Piloto do Acer: ~47 s de render por segundo de vídeo com card (3 a 4x a VPS).
 - **Google Drive:** conta de serviço `bora-editor` (projeto Google Cloud "bora-studio", kinetic-anvil-515022-q9), só leitura, pasta "Bora Claude"
   compartilhada como Leitor. Chave em `/opt/bora/trabalho/google_sa.json`. O editor baixa os originais direto do Drive.

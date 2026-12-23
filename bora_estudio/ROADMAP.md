@@ -48,4 +48,5 @@ Aba **Biblioteca** no app; arquivos no Storage do Supabase; o motor escolhe na e
 
 ## Capacidade (ideia registrada em 18/11/2026)
 - Hoje: Acer faz 1 transcrição/prévia e 1 4K por vez; VPS faz a IA (2 em paralelo) e assume tudo com o Acer desligado.
-- Ideia: quando o Acer estiver ocupado, a VPS pega o próximo vídeo; e 2 prévias juntas no Acer (4K segue 1 por vez). Medir o tempo real do primeiro vídeo completo antes.
+- Feito em 23/12/2026: com o Acer num 4K, a VPS faz a transcrição e a prévia dos outros vídeos.
+- Ideia: 2 prévias juntas no Acer (4K segue 1 por vez). Medir o tempo real do primeiro vídeo completo antes.
