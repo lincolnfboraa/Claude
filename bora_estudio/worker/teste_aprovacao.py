@@ -25,10 +25,19 @@ assert c['partes'][0]['texto']=='oi gente hoje falo' and c['partes'][0]['editada
 assert c['partes'][0]['fim_s']==pal[0][3]['e'] and not c['partes'][1].get('editada_pelo_editor')
 try: motor.aplicar_aprovado(dict(rot),[{'palavra_inicio':5,'palavra_fim':2}],mapa,pal,nomes); assert 0
 except RuntimeError: pass
+# apagou no MEIO da fala: vira duas partes da mesma fala, sem sobra da palavra apagada nas bordas
+r2={**rot,'partes':[{**rot['partes'][0],'cena_depois_s':2.0},rot['partes'][1]]}
+c=motor.aplicar_aprovado(r2,[{'palavra_inicio':0,'palavra_fim':1,'de_inicio':0,'de_fim':5,'papel':'gancho','cena_antes_s':1},{'palavra_inicio':3,'palavra_fim':5,'de_inicio':0,'de_fim':5,'papel':'contexto','cena_antes_s':0}],mapa,pal,nomes)
+assert [p['texto'] for p in c['partes']]==['oi gente','falo de rim.'] and c['partes'][0]['corte_fim'] and not c['partes'][0]['corte_inicio'] and c['partes'][1]['corte_inicio'] and 'cena_depois_s' not in c['partes'][0] and c['partes'][1]['cena_depois_s']==2.0, c['partes']
+sg=etapas.segmentos_do_roteiro(c,{'segmentos':[]})['segmentos']; assert sg[0]['corte_fim'] and sg[1]['corte_inicio'] and 'corte_inicio' not in sg[0], sg
+import montagem
+co=[{'w':'a','s':0.0,'e':0.5},{'w':'b','s':0.5,'e':1.0},{'w':'c','s':1.0,'e':1.5}]      # fala corrida, sem silêncio entre as palavras
+assert montagem.limite_do_corte(0,0.68,co,0,0,{'corte_fim':True})==(0,0.52) and montagem.limite_do_corte(0.94,1.6,co,2,2,{'corte_inicio':True})==(0.98,1.6) and montagem.limite_do_corte(0,0.68,co,0,0,{})==(0,0.68)
 print('ok corte pelo editor')
 # a pausa grava as palavras exatas de cada fala (o app corta por palavra com isso)
 assert motor._palavras_do(pal,0,5)==['oi','gente','hoje','falo','de','rim.'], motor._palavras_do(pal,0,5)
 assert motor._palavras_do(pal,9,11)==['o','coracao','tambem.'] or len(motor._palavras_do(pal,9,11))==3
+T=motor._tempos_do(pal,0,5); assert len(T)==6 and T[3][1]==round(pal[0][3]['e'],2) and all(x<=y for x,y in T), T      # e o tempo de cada uma
 print('ok palavras da fala')
 
 # palavra corrigida pelo editor antes de aprovar: muda só o texto (tempo igual), grava na transcrição e não se perde

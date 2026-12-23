@@ -227,6 +227,12 @@ def cenas_do(x):
         except (TypeError, ValueError): return 0.0
     return n('cena_antes_s'), n('cena_depois_s')
 
+def limite_do_corte(a, b, pw, k0, k1, sg):
+    """O editor apagou palavras vizinhas desta fala: a folga das bordas (até 0,18 s) não pode trazer um pedaço da palavra apagada."""
+    if sg.get('corte_inicio') and k0 > 0: a = max(a, min(pw[k0]['s'], pw[k0 - 1]['e']) - 0.02)
+    if sg.get('corte_fim') and k1 + 1 < len(pw): b = min(b, max(pw[k1]['e'], pw[k1 + 1]['s']) + 0.02)
+    return a, b
+
 def pecas(plano, arquivos, palavras, pasta):
     """Plano -> peças [(arquivo_idx, frame_ini, frame_fim, quadro)] e palavras no tempo do vídeo montado."""
     G = indice_global(palavras); out, tokens, t_out, envs, certas, onde = [], [], 0.0, {}, {}, []
@@ -237,7 +243,7 @@ def pecas(plano, arquivos, palavras, pasta):
         ai = G[g0][0]; k0, k1 = G[g0][1], G[g1][1]
         if ai not in envs: envs[ai] = envelope(wav16(arquivos[ai], os.path.join(pasta, f'audio_{ai + 1:02d}.wav'))); certas[ai] = realinhar_soltas(palavras[ai], envs[ai])
         pw = certas[ai]
-        a = borda_inicio(envs[ai], pw[k0]['s']); b = borda_fim(envs[ai], pw[k1]['e'])
+        a = borda_inicio(envs[ai], pw[k0]['s']); b = borda_fim(envs[ai], pw[k1]['e']); a, b = limite_do_corte(a, b, pw, k0, k1, sg)
         achadas = set(); mantidos = tirar_pausas(a, b, envs[ai], pw[k0:k1 + 1]); antes, depois = cenas_do(sg)
         if mantidos and antes:                               # cena SEM fala antes da primeira palavra (ex.: a troca da cerveja): entra inteira, sem passar pelo corte de pausas
             piso = pw[k0 - 1]['e'] + 0.1 if k0 else 0.0      # nunca traz de volta a fala anterior

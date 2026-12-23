@@ -700,6 +700,8 @@ def aplicar_aprovado(rot, aprovado, mapa, palavras, nomes):
         if a.get('cena_antes_s') is not None: p['cena_antes_s'] = float(a['cena_antes_s'])      # segundos de cena sem fala que o editor deixou antes desta fala
         if editada:
             p['editada_pelo_editor'] = True; p['motivo'] = ((p.get('motivo') or '') + ' (corte ajustado pelo editor)').strip()
+            p.update(corte_inicio=ini > orig[0], corte_fim=fim < orig[1])      # vizinha de palavra apagada: a folga do corte para nela (montagem.limite_do_corte)
+            if fim < orig[1]: p.pop('cena_depois_s', None)
             p.pop('obs_imagem', None)                                     # as observações de imagem eram do intervalo antigo; completar() recalcula
         novas.append(p)
     if not novas: raise RuntimeError('o roteiro aprovado ficou sem nenhuma fala')
@@ -708,6 +710,13 @@ def aplicar_aprovado(rot, aprovado, mapa, palavras, nomes):
 
 def etapas_completar(rot, palavras, nomes, mapa):
     import etapas; return etapas.completar(rot, palavras, nomes, mapa)
+
+def _tempos_do(pal, a, b):
+    """Começo e fim (s, no original) de cada palavra da fala: o app corta e toca o trecho certo antes de renderizar."""
+    try:
+        G = montagem.indice_global(pal); a, b = max(0, int(a)), min(len(G) - 1, int(b))
+        return [[round(float(pal[G[i][0]][G[i][1]][k]), 2) for k in ('s', 'e')] for i in range(a, b + 1)]
+    except Exception: return None
 
 def _palavras_do(pal, a, b):
     """As palavras exatas (índices globais a..b) de uma fala: o app corta por palavra com isso, sem adivinhar pela contagem do texto."""
@@ -724,10 +733,10 @@ def salvar_pausa(pid, n, pasta, meta, nomes, papeis, pal, arqs, mapa, rot, limia
                   'trechos': [{k: t.get(k) for k in ('papel', 'quem', 'emocao', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'qualidade', 'obs_imagem', 'resumo')} for t in mapa.get('trechos') or []]}
     m2[f'roteiro_v{n}'] = {'ideia_central': rot.get('ideia_central'), 'promessa': rot.get('promessa_da_abertura'), 'par': rot.get('par'), 'validacao': rot.get('validacao'),
                            'problemas': rot.get('problemas') or [], 'bastidores': rot.get('bastidores_considerados') or [], 'melhores': rot.get('melhores_falas') or [],
-                           'partes': [{**{k: p.get(k) for k in ('papel', 'palavra_inicio', 'palavra_fim', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'motivo', 'obs_imagem', 'cena_antes_s', 'cena_depois_s')}, 'palavras': _palavras_do(pal, p['palavra_inicio'], p['palavra_fim'])} for p in rot['partes']],
+                           'partes': [{**{k: p.get(k) for k in ('papel', 'palavra_inicio', 'palavra_fim', 'arquivo', 'inicio_s', 'fim_s', 'texto', 'motivo', 'obs_imagem', 'cena_antes_s', 'cena_depois_s')}, 'palavras': _palavras_do(pal, p['palavra_inicio'], p['palavra_fim']), 'tempos': _tempos_do(pal, p['palavra_inicio'], p['palavra_fim'])} for p in rot['partes']],
                            'segundos_estimados': rot.get('segundos')}
     m2[f'diagnostico_v{n}'] = diagnostico(nomes, papeis, pal, arqs, mapa, rot, limiar, meta)
-    m2[f'fora_v{n}'] = [{**f, 'palavras': _palavras_do(pal, f['palavra_inicio'], f['palavra_fim'])} for f in fora_do_roteiro(mapa, rot)]
+    m2[f'fora_v{n}'] = [{**f, 'palavras': _palavras_do(pal, f['palavra_inicio'], f['palavra_fim']), 'tempos': _tempos_do(pal, f['palavra_inicio'], f['palavra_fim'])} for f in fora_do_roteiro(mapa, rot)]
     try:                                                              # registra se o mapa teve a análise visual do Gemini (pra comparar pré e pós)
         vg = os.path.join(pasta, 'visao_gemini.json')
         if os.path.exists(vg): v_ = json.load(open(vg)); m2['visao_gemini'] = {'modelo': v_.get('modelo'), 'takes': len(v_.get('takes') or {})}

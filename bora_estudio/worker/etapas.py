@@ -321,7 +321,7 @@ def segmentos_do_roteiro(rot, pl):
     """Os segmentos do plano passam a ser EXATAMENTE as partes do roteiro (o enquadramento escolhido no plano é mantido pela ordem)."""
     seg = pl.get('segmentos') or []
     pl['segmentos'] = [{'palavra_inicio': int(p['palavra_inicio']), 'palavra_fim': int(p['palavra_fim']),
-                        'quadro': (seg[k]['quadro'] if k < len(seg) else 'medio'), 'motivo': f"{p['papel']}: {p.get('motivo', '')}", **{c: p[c] for c in ('cena_antes_s', 'cena_depois_s') if p.get(c)}} for k, p in enumerate(rot['partes'])]
+                        'quadro': (seg[k]['quadro'] if k < len(seg) else 'medio'), 'motivo': f"{p['papel']}: {p.get('motivo', '')}", **{c: p[c] for c in ('cena_antes_s', 'cena_depois_s', 'corte_inicio', 'corte_fim') if p.get(c)}} for k, p in enumerate(rot['partes'])]
     return pl
 
 def texto_roteiro_para_plano(rot):
