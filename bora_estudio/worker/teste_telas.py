@@ -30,6 +30,8 @@ m = {'pedido_telas': {'para': 7, 'textos': ['foco', 'cascata'], 'titulo': {'rotu
 p = motor.aplicar_pedido(base(), m, 7); ok('pedido aplica estilo, título e cor', p['titulo'] == {'rotulo': '', 'tema': 'Sal', 'pergunta': 'E agora?'} and p['cores'] == {} and set(est(p)[:3]) <= {'foco', 'cascata'})
 p = motor.aplicar_pedido({**base(), 'usar_titulo': False}, {'textos': ['cascata'], 'gancho': {'template': 'ia'}, 'pedido_telas': {'para': 1, 'textos': ['cascata'], 'titulo': {'pergunta': 'De quem é a culpa?'}}}, 1)
 ok('escolhas feitas junto com o roteiro valem na v1; o que ficou vazio é da IA', p['titulo'] == {'rotulo': 'R', 'tema': 'Inchaço', 'pergunta': 'De quem é a culpa?'} and p['usar_titulo'] and p['_titulo_modelo'] == 'cascata' and est(p)[0] == 'cascata')
+p = motor.aplicar_pedido(base(), {'sem_destaque': [[30, 30]], 'textos': ['foco']}, 7); ok('tirar um destaque só: os outros ficam', [d['palavra_inicio'] for d in p['destaques']] == [0, 10, 20, 40])
+p = motor.aplicar_pedido({**base(), 'destaques': [D(28, 'pra', 'praia')]}, {'sem_destaque': [[30, 30]]}, 8); ok('destaque tirado não volta por outra escolha da IA', p['destaques'] == [])
 ok('pedido de outra versão não mexe', motor.aplicar_pedido(base(), m, 8) == base()); ok('plano retomado não aplica de novo', motor.aplicar_pedido(base(), m, 7, novo=False) == base())
 ok('projeto só legenda continua sem destaque depois da IA', motor.aplicar_pedido(base(), {'textos': 'nenhum'}, 9)['destaques'] == [])
 

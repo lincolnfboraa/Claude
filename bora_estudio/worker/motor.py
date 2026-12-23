@@ -126,6 +126,10 @@ def aplicar_pedido(pl, meta, n, semente=0, novo=True):
         if idx and pl.get('correcoes'): pl['correcoes'] = [c for c in pl['correcoes'] if str(c.get('palavra')) not in {str(k) for k in idx}]      # a palavra do editor vale mais que a correção da IA
         lista = (meta or {}).get('textos')
         if isinstance(lista, list) and not (ped.get('para') == n and ped.get('textos')): textos.aplicar_estilo(pl, lista, semente)      # destaque novo da IA também segue os estilos escolhidos
+        tirados = [(int(a), int(b)) for a, b in (meta or {}).get('sem_destaque') or []]                # frases que o editor quis só na legenda: valem daqui pra frente, até se a IA escolher de novo
+        fica = lambda d: not any(int(d['palavra_inicio']) <= b and int(d.get('palavra_fim', d['palavra_inicio'])) >= a for a, b in tirados)
+        for k in ('destaques', '_destaques_guardados'):
+            if tirados and pl.get(k): pl[k] = [d for d in pl[k] if fica(d)]
     if (meta or {}).get('textos') in ('nenhum', ['nenhum']) and pl.get('destaques'): textos.aplicar_estilo(pl, 'nenhum', semente)
     return pl
 
@@ -136,7 +140,7 @@ def telas_do_video(ro, pl, pal, tokens, tit=None):
     for b in ro.blocos:
         ws = [t for t in tokens if b['i0'] <= t['i'] <= b['i1'] and b['s'] - 0.05 <= t['s'] <= b['e'] + 0.05]
         if ws: leg.append([round(b['s'], 2), round(b['e'], 2), int(bool(b.get('oculto'))), [[t['i'], G[t['i']][0], pal[G[t['i']][0]][G[t['i']][1]]['w'], t['tok']] for t in ws]])
-    return {'legendas': leg, 'destaques': [{'i': d['palavra_inicio'], 'estilo': d['estilo'], 'texto': ' '.join(x['texto'] for x in d.get('linhas') or [])} for d in pl.get('destaques') or []],
+    return {'legendas': leg, 'destaques': [{'i': d['palavra_inicio'], 'f': d.get('palavra_fim', d['palavra_inicio']), 'estilo': d['estilo'], 'texto': ' '.join(x['texto'] for x in d.get('linhas') or [])} for d in pl.get('destaques') or []],
             'titulo': {k: (tit or {}).get(k) or '' for k in ('rotulo', 'tema', 'pergunta')} if tit else None, 'tics': [[round(t, 2), int(f)] for t, f in montagem.escolher_tics(ro.tics, ro.fim)]}
 
 PREFIXOS_IDEIA = re.compile(r'^\s*(gostei|gosto|tipo|algo como|algo assim|ex\.?\s*:|exemplo|sugest|ideia|pode ser|que tal|quero|manter|mantenha|usar|use|comece|come[çc]ar|abrir com|abra com|inspir)', re.I)
