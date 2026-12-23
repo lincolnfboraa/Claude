@@ -59,3 +59,15 @@ for e in r.ev:
     ys.setdefault(e.split(',')[1], float(re.search(r'pos\([\d.]+,([\d.]+)', e).group(1)))
 v = [ys[k] for k in sorted(ys)]; d = [b - a for a, b in zip(v, v[1:])]; assert len(v) >= 14 and all(x >= -0.2 for x in d) and max(d) < 26 and all(a >= b - 0.3 for a, b in zip(d, d[1:])), d
 print('ok encaixe das letras e movimento')
+
+# linha de apoio: mesma distância da palavra principal, com ou sem cedilha/perna no caminho
+def distancia(P, g, b):
+    k = next(p for p in P if p['txt'] == g); P = [{**p, 'y': p['y'] - k['y']} for p in P]; k = {**k, 'y': 0.0}; L_ = [p for p in P if p['txt'] in b]; assert len(L_) == len(b), [p['txt'] for p in P]
+    K = textos.desenho([k], -300, -900, 1700, 2100); M = textos.desenho(L_, -300, -900, 1700, 2100); assert not (K & M).any(), (g, b)
+    return (M.any(1).argmax() * 2 - 900) - k['y']
+ds = [distancia(r._monta('empilhado', a, g, b, [0] * len(a.split()), 0, [0], 0), g, [b]) for a, g, b in (('cuide do', 'coração', 'todo dia'), ('beba mais', 'água', 'no verão'), ('isso não é', 'normal', 'de jeito nenhum'), ('corte o', 'queijo', 'do jantar'), ('meça a', 'pressão', 'hoje'))]
+for m, tema, perg in (('manuscrito', 'Inchaço', 'A culpa é da água de coco?'), ('cascata', 'Inchaço', 'A culpa é da água de coco?'), ('manuscrito', 'Rim e coração', 'Um cuida do outro'), ('cascata', 'Pressão alta', 'O que muda nas festas?')):
+    r2, _ = roteiro(casos[0][1]); pego = []; pinta = r2._pinta; r2._pinta = lambda P, *x, **y: (pego.append(P), pinta(P, *x, **y))[1]
+    r2.titulo({'rotulo': 'SAÚDE', 'tema': tema, 'pergunta': perg}, 5, m); ds.append(distancia(pego[0], tema, [perg]))
+assert all(8 <= x <= 24 for x in ds), ds
+print('ok linha de apoio colada, distâncias:', [round(float(x)) for x in ds])
