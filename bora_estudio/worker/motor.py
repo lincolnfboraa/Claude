@@ -159,9 +159,10 @@ def _renderizar(pid, pl, arqs, pal, altura, cores, saida_base, etapa=None, faixa
         for t, tipo in montagem.eventos_sfx(pcs, ro.t_destaques, dur):
             e = sfx.get(tipo)
             if e and os.path.exists(os.path.join(pasta, e['arquivo'])): lista_sfx.append((max(0.0, t - float(e.get('pico_s') or 0)), os.path.join(pasta, e['arquivo'])))
-        e = sfx.get('tic')                                     # tic em cada palavra que entra nos destaques e no título
+        e, k = sfx.get('tic'), sfx.get('tecla')                # tic na palavra principal e tecla nas de apoio, quando entram nos destaques e no título
         if e and os.path.exists(os.path.join(pasta, e['arquivo'])):
-            fx = os.path.join(pasta, f'_tics_{altura}.wav'); evs = montagem.faixa_tics(ro.tics, os.path.join(pasta, e['arquivo']), float(e.get('pico_s') or 0), dur, fx)
+            fx = os.path.join(pasta, f'_tics_{altura}.wav'); evs = montagem.faixa_tics(ro.tics, os.path.join(pasta, e['arquivo']), float(e.get('pico_s') or 0), dur, fx,
+                                                                                           apoio=(os.path.join(pasta, k['arquivo']), float(k.get('pico_s') or 0)) if k and os.path.exists(os.path.join(pasta, k['arquivo'])) else None)
             if evs: lista_sfx.append((0.0, fx)); print(f'tics nas letras: {len(evs)}', flush=True)
         print(f'efeitos sonoros: {len(lista_sfx)} no vídeo', flush=True)
     capa = next((x for x in pl.get('_anexos', []) if x.get('capa_final') and os.path.exists(x.get('caminho', ''))), None)      # capa final anexada no app

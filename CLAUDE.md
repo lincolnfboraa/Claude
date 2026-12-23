@@ -83,10 +83,11 @@ Siga sempre o padrão aprovado em `fabiola_reels_energeticos/PADRAO_PRODUCAO.md`
 - **Acer (render externo) se atualiza sozinho:** ele roda o MESMO código do editor (VPS), baixa o pacote em /worker/codigo (1,8 MB), confere hash, caminhos e sintaxe e só então troca a pasta;
   qualquer falha mantém o código antigo. Só o editor (VPS) é atualizado pelo cron do GitHub; o Acer acompanha em até 5 min (ou na hora, ao ser recusado).
   Só biblioteca do sistema nova pede reinstalar pelo zip: sobe BORA_IMAGEM no Dockerfile e IMAGEM_MIN no servidor.py. BORA_AUTOATUALIZAR=0 desliga.
-- **Efeitos sonoros (opcional por projeto, desligado por padrão; `original_meta.sfx`):** `'tic'` = um tic em cada palavra que ENTRA no título e nos destaques (`Roteiro.tics`; a legenda corrida
+- **Efeitos sonoros (por projeto, `original_meta.sfx`; vídeo novo já vem com `'tic'` marcado no app):** `'tic'` = som em cada palavra que ENTRA no título e nos destaques: tecla nas de apoio e tic seco
+  na principal, mescla aprovada pelo editor (`Roteiro.tics`; a legenda corrida
   não tem som), `'tic_whoosh'` = tic e whoosh nas trocas de história, `true` = modo antigo (whoosh e pop). Faixa separada, somada DEPOIS do ganho da voz, que continua sem EQ nem compressor.
-  Do clique só entra a primeira batida (o mouse faz duas), o volume é igualado pelo que se ouve (`biblioteca._forca`, não pelo pico), a palavra principal bate 4 dB mais forte e tics a menos de
-  90 ms viram um. O título é montado ANTES do render_base por causa disso. Sons do Drive (Bora Claude/Biblioteca/SoundFX); troca na aba Biblioteca ou por BORA_SFX_TIC, BORA_SFX_WHOOSH e BORA_SFX_POP.
+  Do clique só entra a primeira batida (o mouse faz duas), o volume é igualado pelo que se ouve (`biblioteca._forca`, não pelo pico), sem tecla na pasta o tic faz as duas (4 dB mais fraco no apoio) e tics a menos de
+  90 ms viram um. O título é montado ANTES do render_base por causa disso. Sons do Drive (Bora Claude/Biblioteca/SoundFX); troca na aba Biblioteca ou por BORA_SFX_TIC, BORA_SFX_TECLA, BORA_SFX_WHOOSH e BORA_SFX_POP.
   Trocar o som no Ajuste não chama a IA (`so_formato`).
 - Respostas em português, linguagem natural, sem travessões.
 - **Testes antes de subir:** ajustes de layout, visual ou texto do app sobem direto, sem teste. Teste completo do motor (testes_regras.py, teste_completo.py e, se mexer no Acer, teste_render_externo.py) só quando a mudança pode comprometer uma entrega: montagem do vídeo, imagem, áudio, 4K, fila ou envio de arquivos.

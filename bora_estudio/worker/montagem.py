@@ -586,14 +586,15 @@ def escolher_tics(tics, dur):
         else: out.append((t, forte))
     return out
 
-def faixa_tics(tics, wav, pico_s, dur, destino, sr=48000):
-    """Uma faixa só com todos os tics (um arquivo por tic estouraria as entradas do ffmpeg). A palavra principal bate cheia, as outras 4 dB abaixo, e o tom
-    varia um pouquinho de uma pra outra, pra não soar como máquina. A batida cai 40 ms depois do começo da entrada, quando a palavra já aparece."""
-    x = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', wav, '-ac', '2', '-ar', str(sr), '-f', 'f32le', '-'], capture_output=True, check=True).stdout, np.float32).reshape(-1, 2)
+def faixa_tics(tics, wav, pico_s, dur, destino, sr=48000, apoio=None):
+    """Uma faixa só com todos os tics (um arquivo por tic estouraria as entradas do ffmpeg). A palavra principal leva o tic seco; as de apoio, a
+    tecla (apoio = (wav, pico_s)) ou, sem ela, o mesmo tic 4 dB abaixo. O tom varia um pouquinho de uma pra outra, pra não soar como máquina. A batida cai 40 ms depois do começo da entrada, quando a palavra já aparece."""
+    le = lambda a: np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', a, '-ac', '2', '-ar', str(sr), '-f', 'f32le', '-'], capture_output=True, check=True).stdout, np.float32).reshape(-1, 2)
+    cheio = (le(wav), pico_s, 1.0); leve = (le(apoio[0]), apoio[1], 1.0) if apoio else (cheio[0], pico_s, 0.63)
     evs = escolher_tics(tics, dur); fx = np.zeros((int(dur * sr) + 1, 2), np.float32)
     for k, (t, forte) in enumerate(evs):
-        v = (1.0, 0.95, 1.04, 0.98)[k % 4]; q = np.arange(0, len(x) - 1, v); y = np.stack([np.interp(q, np.arange(len(x)), x[:, c]) for c in (0, 1)], 1) * (1.0 if forte else 0.63)
-        a = max(0, int((t + 0.04 - pico_s / v) * sr)); y = y[:len(fx) - a]; fx[a:a + len(y)] += y
+        x, pico, vol = cheio if forte else leve; v = (1.0, 0.95, 1.04, 0.98)[k % 4]; q = np.arange(0, len(x) - 1, v); y = np.stack([np.interp(q, np.arange(len(x)), x[:, c]) for c in (0, 1)], 1) * vol
+        a = max(0, int((t + 0.04 - pico / v) * sr)); y = y[:len(fx) - a]; fx[a:a + len(y)] += y
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(sr), '-ac', '2', '-i', '-', '-c:a', 'pcm_s24le', destino], input=fx.tobytes(), check=True)
     return evs
 

@@ -345,7 +345,7 @@ const fotoDe=v=>{const k=(v.media||{}).capa;return k&&CAPAS[k]?CAPAS[k].u:null};
 const carregarPerfil=id=>cli(id);
 async function recarregar(){await carregarTudo();render()}
 const ST={ok:['Aprovado','ok'],wait:['Para revisar','wait'],run:['Em produção','run']};
-const S={anexos:{},ajTxt:'',cores:null,arquivos:[],stack:[{v:'inicio'}],tab:'inicio',sugerir:true,novaCli:null,parecer:{},briefing:'',coresAbertas:false,gancho:{template:'ia',frase:''},gAj:null,sfx:false,capaF:{},sel:{},selIni:{},modo:{tipo:'completa'},formato:'vertical',corrRot:{},rotAberto:null,rastAberto:null,restaurar:{},baseAj:{},q4k:'alta',bib:null,bibGrupo:'Todos',bibAud:{},bibImg:{}};
+const S={anexos:{},ajTxt:'',cores:null,arquivos:[],stack:[{v:'inicio'}],tab:'inicio',sugerir:true,novaCli:null,parecer:{},briefing:'',coresAbertas:false,gancho:{template:'ia',frase:''},gAj:null,sfx:'tic',capaF:{},sel:{},selIni:{},modo:{tipo:'completa'},formato:'vertical',corrRot:{},rotAberto:null,rastAberto:null,restaurar:{},baseAj:{},q4k:'alta',bib:null,bibGrupo:'Todos',bibAud:{},bibImg:{}};
 const $=s=>document.querySelector(s), cli=id=>DB.clientes.find(c=>c.id===id);
 const todos=()=>DB.clientes.flatMap(c=>c.projetos.map(p=>(p.cli=c.id,p)));
 const vid=id=>todos().find(v=>v.id===id), vatual=v=>v.versoes[v.versoes.length-1]||{};
@@ -456,7 +456,7 @@ const V={
   <div class="secao"><h2>Regras confirmadas</h2><span class="cnt">${c.regras_confirmadas.length}</span></div><div class="lst">${linhas(c.regras_confirmadas)||'<p class="vazio">Ajustes aceitos viram sugestões depois da aprovação e só entram aqui quando você confirma.</p>'}</div>
   <div class="secao"><h2>Referências no Drive</h2><span class="cnt">${r.length}</span></div>
   ${r.length?`<div class="lst">${r.map(x=>`<div class="ln"><span class="tx"><b>${esc(x.titulo)}</b><small>${x.analise==='analisado'?'Analisada':'Ainda não analisada'}${x.tecnico?' · '+esc(x.tecnico):''}</small></span>${x.url?`<a class="lk" href="${x.url}" target="_blank" rel="noopener" aria-label="Abrir no Drive">${SV('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>')}</a>`:''}</div>`).join('')}</div>`:'<div class="lst"><p class="vazio">Nenhum aprovado deste cliente encontrado no Drive ainda.</p></div>'}`},
- nova(pre){if(S.gAj){S.gAj=null;S.sfx=false;S.cores=null;S.gancho={template:'ia',frase:''}}if(pre&&pre!==S.novaCli){S.novaCli=pre;S.cores=null}if(!S.novaCli)S.novaCli=DB.clientes[0].id;const c=cli(S.novaCli);
+ nova(pre){if(S.gAj){S.gAj=null;S.sfx=SFXP;S.cores=null;S.gancho={template:'ia',frase:''}}if(pre&&pre!==S.novaCli){S.novaCli=pre;S.cores=null}if(!S.novaCli)S.novaCli=DB.clientes[0].id;const c=cli(S.novaCli);
   if(!S.cores)S.cores={leg:c.texto.legenda||'#FFFFFF',dest:c.texto.destaque||'#FFFFFF',caixa:c.texto.caixa||'#1E2A47'};const fs=S.arquivos;
   return `<header class="top">${voltar()}<span class="tt">Novo projeto</span><span style="width:42px"></span></header>
   <h1 class="titulo">Novo projeto</h1><p class="apoio">Envie os vídeos e conte o que precisa. O resto segue o DNA do cliente.</p>
@@ -658,10 +658,11 @@ function assertividade(){const pares=[],eds=[];todos().forEach(v=>{const m=v.med
  if(!eds.length)return '';const med=a=>(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1).replace('.',',');
  return `<small style="display:block;opacity:.7;margin-top:8px">Média das suas notas: ${med(eds)} (${eds.length} versões)${pares.length?` · a IA erra em média ${med(pares)} ponto(s) em relação a você`:''}</small>`}
 function listaVerif(t,arr){return `<h3 class="rot">${esc(t)}</h3><div class="lst">${arr.map(x=>`<div class="ln"><span style="width:22px;text-align:center;font-weight:700;color:${x.ok===true?'var(--ok)':x.ok===false?'var(--warn)':'var(--faint)'}">${x.ok===true?'✓':x.ok===false?'!':'·'}</span><span class="tx"><b style="font-size:14px">${esc(x.item)}</b><small>${esc(x.detalhe)}</small></span></div>`).join('')}</div>`}
+const SFXP='tic';                                        // vídeo novo já nasce com o som nas letras
 const SONS=[['','Sem som'],['tic','Tic nas letras'],['tic_whoosh','Tic e whoosh nos cortes']];
 function somNome(x){return x===true?'whoosh nos cortes e pop nos destaques':x?SONS.find(o=>o[0]===x)[1].toLowerCase():'sem som'}
 function blocoSfx(){return `<h3 class="rot">Efeitos sonoros</h3><div class="chips">${SONS.map(([k,n])=>`<button class="chip" style="${(S.sfx||'')===k?'background:var(--l,#FF5E16);color:#fff':''}" data-sfx="${k}">${n}</button>`).join('')}</div>
- <small style="color:var(--sub);display:block;margin-top:6px">${S.sfx===true?'Hoje: '+somNome(true)+'. ':''}O tic toca quando cada palavra do título e dos destaques entra. A legenda corrida fica sem som e a voz não muda.</small>`}
+ <small style="color:var(--sub);display:block;margin-top:6px">${S.sfx===true?'Hoje: '+somNome(true)+'. ':''}Tecla em cada palavra do título e dos destaques, com um tic seco na palavra principal. A legenda corrida fica sem som e a voz não muda.</small>`}
 function blocoGancho(c,todas){const g=S.gancho;
  return `<h3 class="rot">Gancho</h3><textarea id="gfrase" rows="2" placeholder="Título do gancho, exatamente como deve aparecer (opcional). Vazio: a IA cria. Ideias e observações vão no briefing.">${esc(g.frase||'')}</textarea>
   <div class="chips">${GANCHOS.map((x,i)=>`<button class="chip" data-gsug="${i}">${esc(x)}</button>`).join('')}</div>
@@ -677,10 +678,10 @@ function sheetBiblioteca(){const b=S.bib;const cab=`<div class="grab"></div><div
  if(!b)return cab+`<p class="vazio">Abrindo a biblioteca do Drive…</p>`;if(b.erro)return cab+`<div class="aviso"><b>Não consegui abrir</b>${esc(b.erro)}</div>`;
  const grupos=['Todos',...[...new Set(b.sons.map(x=>bibGrupo(x.nome)))]];const lista=b.sons.filter(x=>S.bibGrupo==='Todos'||bibGrupo(x.nome)===S.bibGrupo)
   .sort((a,z)=>(Object.values(b.escolhidos).includes(z.id)-Object.values(b.escolhidos).includes(a.id))||a.nome.localeCompare(z.nome));
- return cab+`<h3 class="rot">Efeitos sonoros</h3><p class="nota">Toque no som pra ouvir. <b>Tic</b> toca quando cada palavra do título e dos destaques entra (só a primeira batida do som, no volume certo) e <b>Whoosh</b> nas trocas de história. A troca vale a partir do próximo vídeo com efeitos ligados.</p>
+ return cab+`<h3 class="rot">Efeitos sonoros</h3><p class="nota">Toque no som pra ouvir. <b>Tic</b> toca na palavra principal do título e dos destaques, <b>Tecla</b> nas palavras de apoio e <b>Whoosh</b> nas trocas de história. A troca vale a partir do próximo vídeo com efeitos ligados.</p>
   <div class="chips">${grupos.map(g=>`<button class="chip ${S.bibGrupo===g?'on':''}" style="${S.bibGrupo===g?'background:var(--l,#FF5E16);color:#fff':''}" data-bgrupo="${esc(g)}">${esc(g)}</button>`).join('')}</div>
   <div class="lst">${lista.map(x=>`<div class="ln bsom"><button class="bplay" data-bplay="${x.id}" aria-label="Ouvir">${SV(I.play)}</button><span class="tx"><b>${esc(bibNome(x.nome))}</b></span>
-   <button class="bpick ${b.escolhidos.whoosh===x.id?'on':''}" data-bsom="whoosh:${x.id}">Whoosh</button><button class="bpick ${b.escolhidos.tic===x.id?'on':''}" data-bsom="tic:${x.id}">Tic</button></div>`).join('')||'<p class="vazio">Nenhum som nessa pasta.</p>'}</div>
+   <button class="bpick ${b.escolhidos.whoosh===x.id?'on':''}" data-bsom="whoosh:${x.id}">Whoosh</button><button class="bpick ${b.escolhidos.tic===x.id?'on':''}" data-bsom="tic:${x.id}">Tic</button><button class="bpick ${b.escolhidos.tecla===x.id?'on':''}" data-bsom="tecla:${x.id}">Tecla</button></div>`).join('')||'<p class="vazio">Nenhum som nessa pasta.</p>'}</div>
   <h3 class="rot">Fontes</h3><p class="nota">Toque na família pra ver a frase do gancho. Fontes variáveis (um arquivo com todos os pesos) não funcionam no motor de texto: use as versões estáticas.</p>
   <div class="lst">${b.fontes.map(g=>`<div class="ln bfonte" style="display:block"><button data-bfonte="${g.id}" style="width:100%;text-align:left;display:flex;align-items:center;gap:8px"><span class="tx"><b>${esc(g.familia)}</b><small>${g.arquivos} arquivo${g.arquivos>1?'s':''}${g.variavel?' · variável':''}</small></span><span class="seta">›</span></button>${S.bibImg[g.id]?`<img src="${S.bibImg[g.id]}" alt="${esc(g.familia)}">`:''}</div>`).join('')||'<p class="vazio">Nenhuma fonte nessa pasta.</p>'}</div>`}
 function bibSheet(){const sc=$('#sheet').scrollTop;sheet(sheetBiblioteca());$('#sheet').scrollTop=sc}
@@ -691,7 +692,7 @@ let _aud=null;
 async function tocarSom(id){try{if(_aud){_aud.pause();_aud=null}if(!S.bibAud[id])S.bibAud[id]=URL.createObjectURL(await bibGet('/biblioteca/som?id='+encodeURIComponent(id),true));_aud=new Audio(S.bibAud[id]);await _aud.play()}catch(e){toast('Não consegui tocar: '+e.message)}}
 async function escolherSom(ref){const[tipo,id]=ref.split(':');try{const tok=(await sb.auth.getSession()).data.session.access_token;
  const r=await fetch(`${EDITOR}/biblioteca/escolher`,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({tipo,id})});const j=await r.json();if(!r.ok)throw new Error(j.erro||'erro');
-  S.bib.escolhidos[tipo]=id;bibSheet();toast(({tic:'Tic',pop:'Pop'}[tipo]||'Whoosh')+' agora é '+bibNome(j.nome))}catch(e){toast('Não consegui trocar: '+e.message)}}
+  S.bib.escolhidos[tipo]=id;bibSheet();toast(({tic:'Tic',tecla:'Tecla'}[tipo]||'Whoosh')+' agora é '+bibNome(j.nome))}catch(e){toast('Não consegui trocar: '+e.message)}}
 async function verFonte(id){if(S.bibImg[id]){delete S.bibImg[id];return bibSheet()}try{S.bibImg[id]=URL.createObjectURL(await bibGet('/biblioteca/fonte?id='+encodeURIComponent(id),true));bibSheet()}catch(e){toast('Não consegui abrir a fonte: '+e.message)}}
 function sheetStatus(){const l=emProducao();return `<div class="grab"></div><div class="sh"><span style="width:40px"></span><b>Em produção</b><button data-close>OK</button></div>
  ${l.length?`<div class="lst">${l.map(v=>`<button class="ln" data-stgo="${v.id}">${anel(pct(v),48)}<span class="tx"><b>${esc(v.tema)} · ${esc(cli(v.cli).nome)}</b><small>${esc(fase(v))}${falta(v)?' · '+esc(falta(v)):''}</small></span><span class="seta">›</span></button>`).join('')}</div>
@@ -801,7 +802,7 @@ async function pedirAjuste(id,t){const v=vid(id),a=vatual(v),capa=S.capaF[id],fs
   const fr=(S.gancho.frase||'').trim();m.gancho={template:S.gancho.template,frase:fr||undefined};m.sfx=S.sfx||undefined;
   await q(sb.from('projetos').update({original_meta:m,cores_texto:{...S.cores}}).eq('id',id));
   t+=`\n[Gancho escolhido no app: template ${S.gancho.template}${fr?`, frase "${fr}"`:''}; cores legenda ${S.cores.leg}, destaque ${S.cores.dest}${S.gancho.template==='caixa'?', caixa '+S.cores.caixa:''}; efeitos sonoros: ${somNome(S.sfx)}]`;
-  S.gAj=null;S.sfx=false;S.cores=null;S.gancho={template:'ia',frase:''}}
+  S.gAj=null;S.sfx=SFXP;S.cores=null;S.gancho={template:'ia',frase:''}}
  await q(sb.from('versoes').update({feedback:t,status:'ajuste',sugerir_dna:S.sugerir}).eq('id',a.id));
  await q(sb.from('versoes').insert({projeto_id:v.id,numero:a.n+1,status:'editando',resumo:'Ajuste da v'+a.n}));
  await q(sb.from('projetos').update({status:'editando'}).eq('id',v.id));delete S.parecer[id];close();await recarregar();toast('Feedback registrado na v'+a.n+'. A v'+(a.n+1)+' entrou na fila')}
@@ -856,7 +857,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if
    const r=drv.length?await fetch(`${EDITOR}/drive/importar/${p.id}`,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({arquivos:drv,locais})})
                      :await fetch(`${EDITOR}/upload/${p.id}/fim`,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({arquivos:locais})});
    const j=await r.json();if(!r.ok)throw new Error(j.erro||'o servidor recusou');
-   fs.forEach(x=>URL.revokeObjectURL(x._url));S.arquivos=[];S.drive=null;S.briefing='';S.sfx=false;S.modo={tipo:'completa'};S.formato='vertical';S.gancho={template:'ia',frase:''};S.tab='inicio';S.stack=[{v:'inicio'}];await recarregar();
+   fs.forEach(x=>URL.revokeObjectURL(x._url));S.arquivos=[];S.drive=null;S.briefing='';S.sfx=SFXP;S.modo={tipo:'completa'};S.formato='vertical';S.gancho={template:'ia',frase:''};S.tab='inicio';S.stack=[{v:'inicio'}];await recarregar();
    toast(drv.length?'O servidor está baixando os vídeos do Drive. Pode fechar o app.':(j.aviso?'Enviado, mas sem HDR: veja o aviso no projeto':'Vídeos recebidos. Editando no DNA de '+c.nome))}
   catch(e){toast('Envio parou: '+e.message);const u=$('#upinfo');if(u)u.textContent='Envio interrompido. Toque em Enviar projeto de novo pra retomar.'}})()}
  else if(d.descartar){const v=vid(d.descartar);if(!confirm(`Descartar "${v.tema||v.t}"?\n\nApaga o projeto, as versões e os vídeos do servidor. Não dá pra desfazer. Os originais no Google Drive continuam lá.`))return;
