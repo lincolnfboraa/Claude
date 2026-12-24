@@ -121,6 +121,8 @@ def aplicar_pedido(pl, meta, n, semente=0, novo=True):
             pl['titulo'] = {**(pl.get('titulo') or {}), **t}; pl['usar_titulo'] = bool(pl['titulo'].get('tema'))
         if ped.get('cores'): pl['cores'] = {}                  # a cor escolhida no app manda (a do plano veio de um pedido antigo)
     if novo:
+        an = [x for x in (meta or {}).get('animacao') or [] if x in textos.ANIMACOES]
+        if an or pl.get('_animacao'): pl['_animacao'] = an      # entradas escolhidas no app (vazio = a de cada estilo); no plano, pra o 4K sair igual
         suas = [c for c in (meta or {}).get('grafia') or [] if int(c.get('versao') or 1) == n]; idx = {int(c['palavra']) for c in suas}
         textos.corrigir_destaques(pl, [(int(c['palavra']), str(c.get('tela') or c['de']), str(c['para'])) for c in suas])
         if idx and pl.get('correcoes'): pl['correcoes'] = [c for c in pl['correcoes'] if str(c.get('palavra')) not in {str(k) for k in idx}]      # a palavra do editor vale mais que a correção da IA
@@ -170,6 +172,7 @@ def montar_textos(pl, tokens, dur, cores, pal, vocab=None):
         if pl.get('titulo'): pl['titulo'] = {k: (vocabulario.mascarar_texto(v, vocab) if isinstance(v, str) else v) for k, v in pl['titulo'].items()}
         if (pl.get('_gancho') or {}).get('frase'): pl['_gancho'] = {**pl['_gancho'], 'frase': vocabulario.mascarar_texto(pl['_gancho']['frase'], vocab)}
     ro = textos.Roteiro(tokens, dur, cores.get('leg'), cores.get('dest'), pl.get('_formato') or 'vertical')
+    ro.animas = [x for x in pl.get('_animacao') or [] if x in textos.ANIMACOES]
     ro.outros = [d['palavra_inicio'] for d in pl.get('destaques', [])]
     for d in pl.get('destaques', []): ro.destaque(d)           # antes da montagem (e o título também): os efeitos sonoros precisam saber quando cada palavra entra
     g = pl.get('_gancho') or {}; modelo = g.get('template') or 'ia'
@@ -347,7 +350,7 @@ def preparar(p, etapa, sb, correcao=None):
             pedido_gancho = ''
             if tpl == 'nenhum': pedido_gancho = 'Gancho definido pelo editor: SEM título no gancho (usar_titulo = false).'
             else:
-                if tpl in ('premium', 'caixa', 'impacto', 'manuscrito', 'cascata'): pedido_gancho = f'Gancho definido pelo editor: título no template {tpl} (o motor desenha).'
+                if tpl in ('premium', 'caixa', 'impacto', 'manuscrito', 'cascata', 'degrade'): pedido_gancho = f'Gancho definido pelo editor: título no template {tpl} (o motor desenha).'
                 if exata: pedido_gancho += f' Texto do título EXATO, não altere: "{exata}". Preencha titulo.tema com a palavra-chave dessa frase e escolha a fala de abertura que combina com ela.'
                 if ideia: pedido_gancho += (f' Ideia do editor para o gancho (inspiração, NÃO é o texto final do título): "{ideia}". Crie um título curto (até 8 palavras), natural e no tom do cliente a partir dela;'
                                             ' se ela citar uma fala do vídeo, abra com essa fala.')
