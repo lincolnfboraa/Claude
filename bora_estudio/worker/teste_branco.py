@@ -29,7 +29,7 @@ print('ok legenda branca pura em SDR e HDR')
 fonte = open(os.path.join(AQUI, 'hdr_texto.py')).read(); i, j = fonte.index('M = np.array'), fonte.index("PROG = os.environ")
 g = {'np': np, 'BRILHO': .62, 'BRANCO': 1.0, 'W': 4, 'H': 4, 'hdr': 1}; exec(fonte[i:j], g); a = lambda c, br: (g.update(BRANCO=br), g['converte'](np.full((1, 1, 3), c, np.uint8), np.full((1, 1, 3), c, np.uint8))[0, 0, :3] / 65535)[1]
 assert (a((255, 255, 255), 1.0) > .995).all(); assert all(np.abs(a(c, 1.0) - a(c, .62)).max() < .012 for c in ((47, 174, 59), (225, 37, 27), (14, 124, 214))); print('ok cores de cliente não mudam em HDR')
-D = lambda e: {'estilo': e, 'palavra_inicio': 0, 'palavra_fim': 3, 'linhas': [{'texto': 'ajuda', 'papel': 'pequena'}, {'texto': 'segura', 'papel': 'grande'}, {'texto': 'e com', 'papel': 'pequena'}]}
-cont = lambda dest, e: open(faz('c', 'ajuda segura e com', dest, D(e))).read().count('\\blur4.5}')
+D = lambda e: {'estilo': e, 'palavra_inicio': 0, 'palavra_fim': 4, 'linhas': [{'texto': 'ajuda', 'papel': 'pequena'}, {'texto': 'segura', 'papel': 'grande'}, {'texto': 'e com estratégia', 'papel': 'pequena'}]}
+cont = lambda dest, e: open(faz('c', 'ajuda segura e com estratégia', dest, D(e))).read().count('\\blur4.5}')
 assert cont('#FFFFFF', 'cascata') and cont('#FFFFFF', 'manuscrito') and not cont('#2FAE3B', 'cascata') and not cont('#2FAE3B', 'manuscrito'); print('ok linhas da mesma cor não se misturam')
 s = open(os.path.join(AQUI, 'motor.py')).read(); assert "tx.get('destaque') or '#FFFFFF'" in s and "tx.get('legenda') or '#FFFFFF'" in s; assert "dest:c.texto.destaque||'#FFFFFF'" in open(os.path.join(AQUI, '../app/index.html')).read(); print('ok padrão branco no motor e no app')
