@@ -289,7 +289,7 @@ def preparar(p, etapa, sb, correcao=None):
     if not arqs: raise RuntimeError('os vídeos originais não estão no servidor; envie de novo pelo app')
     tx = (dna.get('texto') or {})
     cores = {'leg': (proj.get('cores_texto') or {}).get('leg') or tx.get('legenda') or '#FFFFFF',
-             'dest': (proj.get('cores_texto') or {}).get('dest') or tx.get('destaque') or (((dna.get('paleta') or {}).get('cores') or [None])[0] if (dna.get('paleta') or {}).get('cores') else '#FFFFFF'),
+             'dest': (proj.get('cores_texto') or {}).get('dest') or tx.get('destaque') or '#FFFFFF',      # sem cor escolhida: branco puro, igual ao app
              'caixa': (proj.get('cores_texto') or {}).get('caixa') or tx.get('caixa') or '#1E2A47'}
     pasta = os.path.join(TRAB, pid); os.makedirs(pasta, exist_ok=True)
     etapa('Lendo o pedido', 5)

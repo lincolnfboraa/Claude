@@ -9,8 +9,9 @@ import numpy as np
 
 base, ass, out = sys.argv[1], sys.argv[2], sys.argv[3]
 crf = sys.argv[4] if len(sys.argv) > 4 else '14'
-# brilho do branco dos textos em luz de cena HLG: 0,62 ~ 91% do sinal (branco bem branco no iPhone; 0,2647 = branco de referência, fica acinzentado)
-BRILHO = float(os.environ.get('BRILHO_TEXTO', '0.62'))
+# brilho dos textos em luz de cena HLG. Branco: 1,0 = 100% do sinal, branco puro (com 0,62 ~ 91% ele ficava cinza ao lado de parede e roupa clara; o editor reprovou em 24/12/2026).
+# As outras cores seguem em 0,62, senão estouram. BRILHO_TEXTO manda nos dois (imagens inseridas usam 0,40)
+BRILHO = float(os.environ.get('BRILHO_TEXTO', '0.62')); BRANCO = float(os.environ.get('BRILHO_TEXTO', '1.0'))
 here = os.path.dirname(os.path.abspath(__file__))
 pr = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
                                 'stream=width,height,r_frame_rate,nb_frames:format=duration', '-of', 'json', base],
@@ -42,8 +43,9 @@ X265 = 'colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc:range=limite
 PEDACO = bool(os.environ.get('BORA_N_Q'))
 enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', *(['-ss', f'{(INI - 0.5) / eval(FR):.6f}'] if INI else []), '-i', base,
                         '-f', 'rawvideo', '-pix_fmt', 'rgba64le', '-s', f'{W}x{H}', '-r', FR, '-i', '-',
-                        '-filter_complex', '[1:v]scale=out_color_matrix=bt2020:out_range=tv,format=yuva444p10le[o];'
-                                           f"[0:v][o]overlay=format=yuv420p10:eof_action={'repeat' if PEDACO else 'pass'}[v]",   # pedaço: o vídeo base continua depois do fim do pedaço
+                        '-filter_complex', (__import__('montagem').limpa_croma('0:v', 'bl', ass, W, H, FR, fontes) if H < 1500 and not PEDACO and ass not in ('-', '') else '[0:v]null[bl];') +
+                                           '[1:v]scale=out_color_matrix=bt2020:out_range=tv,format=yuva444p10le[o];'
+                                           f"[bl][o]overlay=format=yuv420p10:eof_action={'repeat' if PEDACO else 'pass'}[v]",   # pedaço: o vídeo base continua depois do fim do pedaço
                         '-map', '[v]', *(['-an', '-frames:v', str(NQ)] if PEDACO else ['-map', '0:a', '-c:a', 'copy']),
                         *(__import__('codificadores').args_nvenc() if os.environ.get('BORA_HDR_CODEC') == 'nvenc' else    # só intermediários validados
                           ['-c:v', 'libx265', '-preset', os.environ.get('BORA_PRESET', 'medium'), '-crf', crf, '-pix_fmt', 'yuv420p10le', '-x265-params', X265]),
@@ -66,7 +68,9 @@ def converte(B, Wt):
     cor = np.clip(Bf / np.maximum(a, 1e-4)[..., None], 0, 1)
     lin = cor ** 2.4                                   # BT.1886
     l2020 = lin @ M.T
-    sig = hlg(l2020 * BRILHO)
+    if BRANCO != BRILHO: l2020 = l2020 * (BRILHO + (BRANCO - BRILHO) * (lin.min(2) / np.maximum(lin.max(2), 1e-4)) ** 4)[..., None]      # quanto mais neutra a cor, mais perto do branco puro
+    else: l2020 = l2020 * BRILHO
+    sig = hlg(l2020)
     o = np.empty(B.shape[:2] + (4,), np.uint16)
     o[..., :3] = (sig * 65535).astype(np.uint16); o[..., 3] = (a * 65535).astype(np.uint16)
     return o

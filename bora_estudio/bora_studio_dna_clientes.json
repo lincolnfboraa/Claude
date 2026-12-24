@@ -137,7 +137,7 @@
       },
       "texto": {
         "legenda": "#FFFFFF",
-        "destaque": "#C8B9A7",
+        "destaque": "#FFFFFF",
         "origem": "aprovado"
       },
       "padroes_extraidos": {
@@ -165,11 +165,11 @@
           ],
           [
             "Destaques",
-            "3 a 4 por vídeo, linhas coladas, palavra principal em creme #C8B9A7; variar Poppins pop, serifa itálica e lettering letra a letra"
+            "3 a 4 por vídeo, linhas coladas, palavra principal em branco puro #FFFFFF; variar Poppins pop, serifa itálica e lettering letra a letra"
           ],
           [
             "Palavra solta",
-            "2 a 3 por vídeo: só a palavra-chave, grande, serifa itálica creme, na posição dos letterings"
+            "2 a 3 por vídeo: só a palavra-chave, grande, serifa itálica branca, na posição dos letterings"
           ],
           [
             "B-roll",

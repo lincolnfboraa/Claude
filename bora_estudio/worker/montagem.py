@@ -729,6 +729,13 @@ def sobrepor_imagem(base, saida, png, t0, t1, cx, cy, larg, hdr, crf=14):
     if rc: print('imagem sobre o vídeo falhou:', msg[-200:], flush=True)
     return saida if rc == 0 else base
 
+def limpa_croma(ent, sai, ass, w, h, fr, fontes):
+    """Pedaço de filter_complex: tira a cor do fundo (só a cor, o claro e escuro ficam) embaixo das letras e 2 px em volta. O vídeo guarda a cor na metade da resolução,
+    então em 480p a letra fina pegava a cor do que está atrás e a legenda branca saía creme. Em 4K a letra é grossa e não precisa.
+    O lut zera o preto da máscara (que vem em 16, não em 0): sem ele o quadro inteiro perdia 6% da cor."""
+    return (f"[{ent}]split[lc_a][lc_b];[lc_b]hue=s=0[lc_c];color=c=black:s={w}x{h}:r={fr},subtitles={ass}:fontsdir={fontes},format=gray,lut=y='clip((val-20)*1.2,0,255)',dilation,dilation,format=gray10le[lc_m];"
+            f"[lc_c]format=yuva420p10le[lc_d];[lc_d][lc_m]alphamerge=shortest=1[lc_e];[lc_a][lc_e]overlay=format=yuv420p10:eof_action=pass[{sai}];")
+
 def aplicar_textos(base, ass, saida, hdr, crf=24, here=os.path.dirname(os.path.abspath(__file__)), prog=None):
     """Textos por cima sem mexer na imagem: HDR usa a conversão SDR->HLG com branco forte; SDR queima direto."""
     if hdr:
@@ -746,7 +753,9 @@ def aplicar_textos(base, ass, saida, hdr, crf=24, here=os.path.dirname(os.path.a
         if oom(rc, msg): raise SemMemoria(f'memória insuficiente ao aplicar os textos ({mb} MB)')
         if rc: raise RuntimeError('textos: ' + (msg or f'código {rc}')[:150])
     else:
-        params, tags = x265('bt709')
-        sh(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', base, '-vf', f"subtitles={ass}:fontsdir={os.path.join(here, 'fonts')}",
+        params, tags = x265('bt709'); fontes = os.path.join(here, 'fonts')
+        w, h, fr = (subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,r_frame_rate', '-of', 'csv=p=0', base], capture_output=True, text=True).stdout.strip().split(',') + ['', '', ''])[:3]
+        limpa = limpa_croma('0:v', 'bl', ass, w, h, fr, fontes) if h.isdigit() and int(h) < 1500 else '[0:v]null[bl];'
+        sh(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', base, '-filter_complex', f"{limpa}[bl]subtitles={ass}:fontsdir={fontes}[v]", '-map', '[v]', '-map', '0:a?',
             '-c:v', 'libx265', '-crf', str(crf), '-pix_fmt', 'yuv420p10le', '-x265-params', params, *tags, '-tag:v', 'hvc1',
             '-c:a', 'copy', '-movflags', '+faststart', saida])

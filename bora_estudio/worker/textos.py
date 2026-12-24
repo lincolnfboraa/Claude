@@ -634,6 +634,19 @@ class Roteiro:
             if a: w = max(cx_(p)[2], cx_(k)[2]); p['x'] = (w - cx_(p)[2]) / 2; k['x'] = (w - cx_(k)[2]) / 2; corpo_em(k, [p], 0, dxs=range(-72, 73, 12))
         return P
 
+    def _contato(self, P, t0, t1):
+        """Destaque e legenda da mesma cor (o padrão é tudo branco): onde uma linha cruza a outra as letras viravam um borrão só. Uma sombra curta da linha de cima cai em cima da de baixo e separa as duas."""
+        if self.BR != self.DEST or any(p.get('grad') for p in P): return
+        for p in P:
+            baixo = [o for o in P if o is not p and (o['layer'], P.index(o)) < (p['layer'], P.index(p))]
+            if not baixo: continue
+            ox, oy = min(o['x'] for o in P) - 100, min(o['y'] for o in P) - 400
+            if not (desenho([p], ox, oy, 1300, 1100) & desenho(baixo, ox, oy, 1300, 1100)).any(): continue            # não se cruzam: nada muda
+            a = max([p['t'], *(p.get('tempos') or [])]) + (0.75 if self.anima else 0.5)      # só depois de assentada, senão a sombra chega antes da letra
+            if a > t1 - 0.4: continue
+            fn = TAG.get(p['f'], '\\fn' + p['f'] + '\\b0'); esp = '' if 'sps' in p else f"\\fsp{p.get('sp', 0.0):.1f}"
+            self.dlg(p['layer'], max(t0, a), t1, 'K', f"{{\\an7\\pos({p['x']:.1f},{p['y'] - FONTES[p['f']][3] * p['fs']:.1f})\\fad(220,{SUAVE_SAI}){fn}\\fs{p['fs']}\\fscx{100 * p.get('ex', 1.0):.1f}{esp}\\1c&H000000&\\1a&H38&\\bord1.5\\3c&H000000&\\3a&H38&\\shad0\\blur4.5}}{self._letras(p) if 'sps' in p else p['txt']}")
+
     def _cedilhas(self, P, t0, t1):
         """A cedilha tapada por outra linha volta por cima dela, entrelaçada: sem ela à vista, "inchaço" vira "inchaco"."""
         for p in P:
@@ -655,6 +668,7 @@ class Roteiro:
         z = min(1.0, 900 / max(1.0, e1 - e0)); c0 = min(p['y'] + c[1] for p, c in zip(P, cxs)); base = base if base is not None else topo + (f - c0) * z             # nunca encosta na borda: a composição inteira encolhe junto
         for p in P: p.update(fs=round(p['fs'] * z, 1), sp=p.get('sp', 0.0) * z, x=self.cx + (p['x'] - (e0 + e1) / 2) * z, y=base + (p['y'] - f) * z)
         if not foco and self.anima != 'torcao': self._cedilhas(P, t0, t1)
+        self._contato(P, t0, t1)                          # antes das letras: na mesma camada, quem é escrito primeiro fica embaixo
         for p in P:
             if self.anima:
                 p['curto'] = any(o is not p and abs(o['y'] - p['y']) < 2 and o['x'] < p['x'] for o in P); p['sob'] = any(o['y'] < p['y'] - 2 for o in P)      # linha de cima: desce de perto, sem passar por cima dela; tem palavra antes na linha: desliza pouco, pra não atravessar a vizinha
