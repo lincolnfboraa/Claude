@@ -60,4 +60,5 @@ assert motor.aplicar_pedido(pl, {'animacao': ['desce']}, 2, novo=False)['_animac
 print('ok guardado no plano')
 app = open('../app/index.html').read(); assert [k for k in re.findall(r"\['(\w+)','", re.search(r"const ANIMS=\[(.*?)\]\]", app).group(1) + ']')] == list(textos.ANIMACOES)
 assert set(re.findall(r"\['(\w+)','", re.search(r"const ESTILOS=\[(.*?)\]\];", app).group(1) + ']')) == set(textos.ESTILOS) and all(os.path.exists(f'../app/estilos/{e}.jpg') for e in (*textos.ESTILOS, 't_degrade'))
+assert all(os.path.exists(f"../app/estilos/anim/{e}_{a or 'estilo'}.gif") for e in textos.ESTILOS for a in ('', *textos.ANIMACOES)) and all(os.path.exists(f'../app/estilos/anim/carta_{a}.gif') for a in textos.ANIMACOES)      # estilo ou animação nova: python3 gerar_amostras.py
 print('ok app e motor com a mesma lista')
