@@ -554,7 +554,10 @@ def concluir(pac, res, sb, pasta=None, nota=None):
     m.update({'andamento': None, 'progresso': None, 'final_pronto': True, 'final_zip': zipf, 'final_nome': os.path.basename(zipf),
               'final_mb': round(os.path.getsize(zipf) / 1048576),
               'final_crf': pac.get('crf_final'), 'validacao_final': res.get('verif')})
+    try: import legenda_post; escreve = legenda_post.marcar(m, n)
+    except Exception as e: print('legenda do post:', str(e)[:100], flush=True); escreve = False
     sb('PATCH', f'/rest/v1/projetos?id=eq.{pid}', {'original_meta': m})
+    if escreve: legenda_post.em_segundo_plano(pid, sb)          # o 4K já está entregue: a legenda chega uns segundos depois, sem segurar nada
 
 NOTA_MIN = float(os.environ.get('BORA_NOTA_MIN', '7.5'))     # abaixo disso (ou algum critério abaixo de 6) a prévia volta pra correção antes de chegar ao editor
 NOTA_IA = os.environ.get('BORA_NOTA_IA', '0') == '1'            # nota automática da IA: desligada pra economizar (não muda a edição); BORA_NOTA_IA=1 liga de novo

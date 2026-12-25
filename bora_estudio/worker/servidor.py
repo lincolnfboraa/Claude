@@ -802,6 +802,13 @@ class H(BaseHTTPRequestHandler):
             except Exception as e: return self._r(502, {'erro': 'Drive: ' + str(e)[:150]})
             threading.Thread(target=importar_do_drive, args=(pid, lista, locais), daemon=True).start()
             return self._r(202, {'ok': True, 'arquivos': len(lista)})
+        if u.path == '/legenda':                           # POST {p, pedido}: a IA escreve (ou refaz) a legenda do post
+            if not usuario_da_equipe(self.headers.get('Authorization')): return self._r(401, {'erro': 'login'})
+            try: corpo = json.loads(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 20000)) or b'{}'); pid = str(corpo.get('p', ''))
+            except ValueError: return self._r(400, {'erro': 'pedido'})
+            if not re.fullmatch(r'[0-9a-f-]{36}', pid): return self._r(400, {'erro': 'projeto'})
+            try: import legenda_post; return self._r(200, legenda_post.criar(pid, sb, str(corpo.get('pedido') or '')))
+            except Exception as e: traceback.print_exc(); return self._r(502, {'erro': str(e)[:160]})
         if u.path.startswith('/final/') and u.path.endswith('/link'):
             if not usuario_da_equipe(self.headers.get('Authorization')): return self._r(401, {'erro': 'login'})
             pid = os.path.basename(u.path.split('/')[2]); exp = str(int(time.time()) + 7200)

@@ -320,6 +320,7 @@ a.ln{color:inherit;text-decoration:none}
 .fl{align-items:flex-start;gap:0;padding:0;min-height:0;flex-wrap:wrap;scroll-margin:190px 0 130px}.fl .ab{flex:1;min-width:0;display:flex;gap:12px;padding:14px 0 14px 16px;text-align:left}.fl .tm{flex:none;width:32px;margin-top:3px;font-variant-numeric:tabular-nums}.fl p:not(.nota){margin:0;font-size:16px;line-height:1.45}.fl .et{display:inline-block;font-size:12px;color:#FF9A6B;margin:0 0 3px}.fl .et+.et::before{content:'· ';color:var(--faint)}.fl.abt{background:rgba(242,234,223,.045)}.fl.abt.lig{background:var(--orange-soft)}
 .lap{flex:none;width:50px;height:50px;display:grid;place-items:center;color:var(--sub)}.lap .ico{width:18px;height:18px;stroke:currentColor}.fl .mais{flex-basis:100%;padding:0 16px 16px}.fl .mais .acs{margin-top:0}.fl .chips{margin:10px 0 0;padding:0}
 .edt{flex:1;min-width:0;padding:12px 16px 14px}.edt textarea{display:block;width:100%;box-sizing:border-box;resize:none;overflow:hidden;min-height:0;margin:0;border:1.5px solid var(--line);border-radius:14px;padding:11px 12px;background:rgba(4,6,11,.5);color:var(--txt);font:inherit;font-size:16px;line-height:1.45;outline:none}.edt textarea:focus{border-color:var(--orange)}
+.lgc{padding:16px;border-radius:20px;background:var(--cell)}.lgc .chips{margin:0 0 12px;padding:0}.lgx{margin:0;font-size:15.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}.lgn{margin:0;color:var(--sub);font-size:14px;line-height:1.5}.lgn+.pill{margin-top:14px;background:var(--cell2)}.lgc textarea{box-sizing:border-box;background:rgba(4,6,11,.5);border:1.5px solid var(--line);font-size:16px;outline:none}.lgc textarea:focus{border-color:var(--orange)}.lgx+textarea{margin-top:14px;min-height:84px}.lgb{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.lgb .pill{height:48px}
 .acs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin-top:14px}.acs button{height:58px;border-radius:16px;background:var(--cell2);display:grid;place-items:center;align-content:center;gap:4px;font-size:12px;color:var(--beige)}.acs .ico{width:18px;height:18px;stroke:currentColor}.acs button:disabled{opacity:.35}
 .cen{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;color:var(--sub)}.cen span{flex:1}.cen b{min-width:34px;text-align:center;font-weight:500;color:var(--txt)}.cen button{width:40px;height:40px;border-radius:50%;background:var(--cell2);text-align:center;font-size:18px}
 .rp{position:sticky;top:64px;z-index:5;display:flex;align-items:center;gap:12px;padding:8px;margin:0 0 12px;border-radius:20px;background:#1B2430;box-shadow:0 14px 26px rgba(4,6,11,.6)}.rp video{flex:none;width:66px;height:88px;border-radius:13px;object-fit:cover;background:#05080E}.rp .tx{flex:1;min-width:0}.rp small{display:block;font-size:12px;color:var(--sub)}.rp .tx b{font-weight:500;font-size:14px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -387,7 +388,7 @@ const I={
  pessoas:'<circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5c.8-3.3 3.2-5 6-5s5.2 1.7 6 5"/><path d="M15.5 5.3a3.3 3.3 0 0 1 0 6.4M17.6 14.8c1.8.7 3 2.2 3.4 4.7"/>',
  revisar:'<rect x="6.5" y="3" width="11" height="18" rx="3"/><path d="M10.8 9.6l3.6 2.4-3.6 2.4z"/>',ajustes:'<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
  nuvem:'<path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.5 4.5 0 0 1-.5 9"/><path d="M12 12v8M9 15l3-3 3 3"/>',pasta:'<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
- ok:'<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.7 2.7L16 9.7"/>',refaz:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>',
+ ok:'<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.7 2.7L16 9.7"/>',copia:'<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5"/>',refaz:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>',
  clipe:'<path d="M20.5 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
  baixar:'<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',play:'<path d="M8 5.5l11 6.5-11 6.5z" fill="#fff" stroke="none"/>',dna:'<path d="M7 3c0 6 10 6 10 12s-10 0-10 6M17 3c0 6-10 6-10 12M9 6h6M9 18h6"/>',
  doc:'<path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10.5a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z"/><path d="M14 3.5V8h4M9 12h6M9 15.5h6"/>',lapis:'<path d="M4.5 19.5l1-4.2L16 4.8a1.8 1.8 0 0 1 2.6 0l.6.6a1.8 1.8 0 0 1 0 2.6L8.700 18.500z"/><path d="M14.200 6.600l3.200 3.200"/>',sobe:'<path d="M12 19V5M6 11l6-6 6 6"/>',desce:'<path d="M12 5v14M6 13l6 6 6-6"/>',x:'<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',raio:'<path d="M13 3L5.5 13.5H11l-1 7.5 8-11h-5.5z"/>',pausa:'<path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3"/>',prox:'<path d="M6 6l8 6-8 6zM17.5 6v12"/>',historico:'<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4h4"/><path d="M12 8v4.5l3 2"/>'};
@@ -517,6 +518,7 @@ const V={
   <div class="player" id="vid">${capa(v)}${a.previa?`<button class="play" data-play="${v.id}" aria-label="Reproduzir">${SV(I.play)}</button>`:''}
    <div class="leg"><b>${esc(v.tema)} · v${a.n||1}</b><span>${esc(v.dur)}</span></div></div>
   ${m.aviso?`<div class="aviso"><b>Atenção</b>${esc(m.aviso)}</div>`:''}
+  ${v.st==='ok'&&!semFinal?blocoLegenda(id):''}
   ${v.st==='run'||semFinal?`<div class="produzindo">${anel(pct(v),64)}<span class="tx"><b>${esc(fase(v))}</b><small>${/^Erro/.test(fase(v))?'O editor não vai repetir sozinho':pct(v)!=null?(esc(detalhe(v))||'O app atualiza sozinho'):'Aguardando a vez na fila do editor'}</small></span></div>${/^Erro/.test(fase(v))?`<button class="pill full" style="margin-top:12px" data-tentar="${v.id}">${SV(I.refaz)}Tentar de novo</button>`:''}`:''}
   ${semFinal?`<button class="pill full" style="margin-top:16px" data-reabrir="${id}">${SV(I.refaz)}Pedir ajuste antes do 4K</button>`:''}
   ${m['validacao_v'+a.n]?listaVerif('Verificação da v'+a.n,m['validacao_v'+a.n]):''}
@@ -528,6 +530,33 @@ const V={
   ${rodapeProjeto(id)}
   ${v.st==='ok'&&(a.final||m.final_pronto)?`<div class="rodape">${m.final_zip?`<button class="pill pri full" data-baixar="${id}">${SV(I.baixar)}Baixar 4K${m.final_mb?' · '+m.final_mb+' MB':''}</button>`:a.final?`<a class="pill pri full" href="https://drive.google.com/uc?export=download&id=${a.final}" target="_blank" rel="noopener" style="text-decoration:none">${SV(I.baixar)}Baixar 4K</a>`:'<span class="pill full">Final entregue</span>'}</div>`:''}`}
 };
+/* legenda do post: a IA escreve quando o 4K fica pronto (worker/legenda_post.py) e fica em original_meta.legenda_post */
+const LG={},lgCriando=l=>!!(l&&l.criando&&Date.now()-Date.parse(l.criando)<18e4),lgInteira=(l,k)=>[l[k]||'',(l.hashtags||[]).map(h=>'#'+h).join(' ')].filter(Boolean).join('\n\n');
+function blocoLegenda(id){const l=(vid(id).media||{}).legenda_post||{},g=LG[id]||{},k=g.aba==='curta'&&l.curta?'curta':'texto',b=(a,ic,n)=>`<button data-lg="${a}:${id}">${SV(ic)}${n}</button>`;
+ const c=g.ocup||lgCriando(l)?'<p class="lgn">Escrevendo a partir da fala do vídeo. Leva alguns segundos.</p>'
+  :!l.texto?`<p class="lgn">${l.erro?'Não consegui escrever: '+esc(l.erro)+'.':'A IA escreve a partir da fala do vídeo, no tom do cliente.'}</p><button class="pill full" data-lg="cria:${id}">${l.erro?'Tentar de novo':'Criar legenda'}</button>`
+  :g.ed!=null?`<textarea id="lgt" aria-label="Legenda do post">${esc(g.ed)}</textarea><div class="lgb"><button class="pill" data-lg="can:${id}">Cancelar</button><button class="pill pri" data-lg="sal:${id}">Salvar</button></div>`
+  :`${l.curta?`<div class="chips"><button class="chip ${k==='texto'?'on':''}" data-lg="texto:${id}">Completa</button><button class="chip ${k==='curta'?'on':''}" data-lg="curta:${id}">Curta</button></div>`:''}
+   <p class="lgx">${esc(lgInteira(l,k))}</p>
+   ${g.ped!=null?`<textarea id="lgp" aria-label="O que mudar" placeholder="O que mudar? Ex.: mais direta, falar da consulta. Pode deixar vazio.">${esc(g.ped)}</textarea><div class="lgb"><button class="pill" data-lg="can:${id}">Cancelar</button><button class="pill pri" data-lg="cria:${id}">Criar outra</button></div>`
+   :`<div class="acs">${b('cop',I.copia,'Copiar')}${b('edi',I.lapis,'Editar')}${b('ped',I.refaz,'Outra opção')}${l.antes?b('ant',I.historico,'Anterior'):''}</div>`}`;
+ return `<h3 class="rot">Legenda do post</h3><div class="lgc">${c}</div>`}
+async function gravaLg(id,f){const pj=await q(sb.from('projetos').select('original_meta').eq('id',id).single()),mq=(pj&&pj.original_meta)||{};mq.legenda_post=f(mq.legenda_post||{});await q(sb.from('projetos').update({original_meta:mq}).eq('id',id));vid(id).media.legenda_post=mq.legenda_post}
+async function copiar(t){try{await navigator.clipboard.writeText(t)}catch(e){const x=document.createElement('textarea');x.value=t;x.style.cssText='position:fixed;opacity:0';document.body.append(x);x.select();const foi=document.execCommand('copy');x.remove();if(!foi)throw e}}
+async function acaoLg(ac,id){const g=LG[id]=LG[id]||{},l=(vid(id).media||{}).legenda_post||{},k=g.aba==='curta'&&l.curta?'curta':'texto';
+ if(ac==='texto'||ac==='curta'){g.aba=ac;return reRender()}
+ if(ac==='cop'){try{await copiar(lgInteira(l,k));toast('Legenda copiada')}catch(e){toast('Não consegui copiar. Segure o texto pra selecionar')}return}
+ if(ac==='edi'||ac==='ped'){g[ac==='edi'?'ed':'ped']=ac==='edi'?lgInteira(l,k):'';reRender();const t=$('#lgt')||$('#lgp');if(t){if(t.id==='lgt')t.style.height=t.scrollHeight+4+'px';t.focus({preventScroll:true})}return}
+ if(ac==='can'){g.ed=g.ped=null;return reRender()}
+ try{
+  if(ac==='sal'){const t=$('#lgt').value.trim(),c=t.match(/(?:^|\s)((?:#[^\s#]+\s*)+)$/),tags=c?c[1].match(/[^\s#]+/g):[],tx=(c?t.slice(0,t.length-c[1].length):t).trim();if(!tx)return toast('A legenda ficou vazia');
+   await gravaLg(id,o=>({...o,[k]:tx,hashtags:tags,editada:true}));g.ed=null;reRender();return toast('Legenda salva')}
+  if(ac==='ant'){await gravaLg(id,o=>{if(!o.antes)return o;const {texto,curta,hashtags,editada}=o;return {...o,editada:false,...o.antes,antes:{texto,curta,hashtags,editada}}});reRender();return toast('Voltou pra anterior. Toque de novo pra trocar')}
+  if(ac==='cria'){const ped=(($('#lgp')||{}).value||'').trim();g.ped=null;g.ocup=true;reRender();
+   try{const tok=(await sb.auth.getSession()).data.session.access_token,r=await fetch(`${EDITOR}/legenda`,{method:'POST',headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({p:id,pedido:ped})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(r.status===404?'o editor ainda está se atualizando, tente em uns minutos':j.erro||'o editor não respondeu');vid(id).media.legenda_post=j;g.aba='texto'}
+   finally{g.ocup=false;if(S.stack[S.stack.length-1].v==='video:'+id)reRender()}}
+ }catch(e){toast('Não consegui: '+e.message)}}
 function rodapeProjeto(id){const v=vid(id),a=vatual(v),m=v.media||{};return `<div class="lst" style="margin-top:18px"><button class="ln" data-info="${id}">${SV(I.clipe)}<span class="tx"><b>Arquivos do projeto</b><small>${esc(m.arq||'Original')}${m.res?' · '+esc(m.res.replace(' × ','×'))+' · '+esc(m.cor||''):''}</small></span><span class="seta">›</span></button>
    <button class="ln" data-versoes="${id}">${SV(I.historico)}<span class="tx"><b>Versões</b><small>${v.versoes.length} ${v.versoes.length>1?'versões':'versão'} · feedback registrado em cada uma</small></span><span class="seta">›</span></button>
    ${m.briefing?`<div class="ln">${SV(I.doc)}<span class="tx"><b>Briefing</b><small style="white-space:normal">${esc(m.briefing)}</small></span></div>`:''}
@@ -1165,6 +1194,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,#dim');if
  if(d.gtpl){S.gancho.template=d.gtpl;return reRender()}
  if('sfx' in d){S.sfx=sfxPara(poeSom(sfxDe(S.sfx),d.sfx));return reRender()}
  if(d.rmcapa){delete S.capaF[d.rmcapa];return reRender()}
+ if(d.lg){const[ac,pid]=d.lg.split(':');return acaoLg(ac,pid)}
  if(d.q4k){S.q4k=d.q4k;return reRender()}
  if('biblioteca' in d)return abrirBiblioteca();
  if(d.bgrupo){S.bibGrupo=d.bgrupo;return bibSheet()}
@@ -1290,10 +1320,10 @@ function cardsSistemas(){const s=S.saude;if(!s)return`<p class="vazio">Conferind
  <p class="nota">Conferido ${s.quando?new Date(s.quando*1000).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'agora'}. O servidor confere a cada 2 minutos e manda notificação quando algo cai, fica lento ou volta.</p>`}
 function atualizar(){if(document.hidden||!DB.clientes.length)return;
  if($('#sheet.on [data-stgo]')){carregarTudo().then(()=>{$('#sheet').innerHTML=sheetStatus()}).catch(()=>{});return}
- const nm=S.stack[S.stack.length-1].v.split(':')[0];if($('#sheet').classList.contains('on')||['login','nova','etapa'].includes(nm)||(VD.el&&!VD.el.paused)||$('#tela')||$('#vid video')||$('#aj'))return;
+ const nm=S.stack[S.stack.length-1].v.split(':')[0];if($('#sheet').classList.contains('on')||['login','nova','etapa'].includes(nm)||(VD.el&&!VD.el.paused)||$('#tela')||$('#vid video')||$('#aj')||$('#lgt')||$('#lgp'))return;
  carregarTudo().then(reRender).catch(()=>{})}
 // com vídeo em produção confere a cada 8 s; sem nada rodando, a cada 30 s; ao voltar pro app, atualiza na hora
-let _ultSaude=0;(function ciclo(){if(Date.now()-_ultSaude>60000&&!document.hidden&&typeof sb!=='undefined'){_ultSaude=Date.now();carregarSaude().then(()=>{if(['inicio','ajustes'].includes(S.stack[S.stack.length-1].v)&&!$('#sheet').classList.contains('on'))reRender()})}let prod=0;try{prod=emProducao().length}catch(e){}setTimeout(()=>{atualizar();ciclo()},prod?8000:30000)})();
+let _ultSaude=0;(function ciclo(){if(Date.now()-_ultSaude>60000&&!document.hidden&&typeof sb!=='undefined'){_ultSaude=Date.now();carregarSaude().then(()=>{if(['inicio','ajustes'].includes(S.stack[S.stack.length-1].v)&&!$('#sheet').classList.contains('on'))reRender()})}let prod=0;try{prod=emProducao().length||todos().some(v=>lgCriando((v.media||{}).legenda_post))}catch(e){}setTimeout(()=>{atualizar();ciclo()},prod?8000:30000)})();
 /* o app fica aberto por horas no celular: quando sai versão nova, recarrega sozinho nas telas de lista e avisa quando você está no meio de algo */
 const NV={src:(document.currentScript||{}).textContent||'',t:Date.now(),tem:false};
 const recarregaApp=h=>{sessionStorage.nv=NV.k;history.replaceState(null,'',location.pathname+h);location.reload()};      // uma vez só por versão: nunca fica recarregando em círculo
